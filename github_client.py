@@ -8,6 +8,7 @@ import os
 import httpx
 
 GITHUB_API = "https://api.github.com"
+MAX_ISSUES = 30
 
 
 class GitHubError(Exception):
@@ -26,12 +27,15 @@ def _headers() -> dict[str, str]:
     return headers
 
 
-async def get_repo_summary(owner: str, repo: str) -> dict:
-    """Fetch basic public details about one repository."""
-    url = f"{GITHUB_API}/repos/{owner}/{repo}"
+async def _get_json(path: str, owner: str, repo: str, params: dict | None = None):
+    """GET a GitHub API path and return the parsed JSON.
+
+    All error handling lives here so every tool reports problems the same way.
+    """
+    url = f"{GITHUB_API}{path}"
     try:
         async with httpx.AsyncClient(timeout=15) as client:
-            response = await client.get(url, headers=_headers())
+            response = await client.get(url, headers=_headers(), params=params)
     except httpx.HTTPError as exc:
         raise GitHubError(f"Could not reach GitHub: {exc.__class__.__name__}") from exc
 
@@ -46,8 +50,41 @@ async def get_repo_summary(owner: str, repo: str) -> dict:
         raise GitHubError("GitHub refused the request (403).")
     if response.status_code != 200:
         raise GitHubError(f"GitHub returned an unexpected status: {response.status_code}.")
+    return response.json()
 
-    data = response.json()
+
+async def list_open_issues(owner: str, repo: str, limit: int = 10) -> list[dict]:
+    """Fetch up to `limit` open issues (pull requests are left out)."""
+    if not 1 <= limit <= MAX_ISSUES:
+        raise GitHubError(f"limit must be between 1 and {MAX_ISSUES}.")
+
+    # GitHub's issues endpoint also returns pull requests, so ask for a full
+    # page (100) and filter, otherwise PRs could crowd out real issues.
+    items = await _get_json(
+        f"/repos/{owner}/{repo}/issues",
+        owner,
+        repo,
+        params={"state": "open", "per_page": 100},
+    )
+    issues = [item for item in items if "pull_request" not in item]
+    return [
+        {
+            "number": issue["number"],
+            "title": issue["title"],
+            "url": issue["html_url"],
+            "author": (issue.get("user") or {}).get("login"),
+            "labels": [label["name"] for label in issue.get("labels", [])],
+            "comments": issue["comments"],
+            "created_at": issue["created_at"],
+            "updated_at": issue["updated_at"],
+        }
+        for issue in issues[:limit]
+    ]
+
+
+async def get_repo_summary(owner: str, repo: str) -> dict:
+    """Fetch basic public details about one repository."""
+    data = await _get_json(f"/repos/{owner}/{repo}", owner, repo)
     license_info = data.get("license") or {}
     return {
         "name": data["full_name"],

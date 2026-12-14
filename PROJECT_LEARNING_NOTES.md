@@ -158,5 +158,31 @@ You (chat) -> AI model (Ollama, local) -> MCP server (Python) -> GitHub API
 ### Issues solved
 - None this session; the tests passed first time, so we verified them by breaking the code on purpose.
 
+## Session 6: `list_open_issues` tool
+
+### Work completed
+- Refactored `github_client.py`: moved the shared error handling (404, rate limits, network failures) into one helper, `_get_json`. The original 11 tests still passed, proving behavior did not change.
+- Added `list_open_issues(owner, repo, limit=10)` to `github_client.py` and as an MCP tool in `server.py`.
+- Wrote 14 tests in `tests/test_list_open_issues.py` (25 tests total).
+- Tried the tool live over MCP against a real repository.
+
+### Concepts learned
+- **Refactoring**: reorganizing code without changing behavior; tests are the safety net.
+- **DRY (don't repeat yourself)**: one shared error-handling helper instead of copies in every function.
+- **Pull requests appear in GitHub's issues endpoint**: they carry a `pull_request` key and must be filtered out. Fetching a full page (100) before filtering stops PRs from crowding out real issues when `limit` is small.
+- **Input validation**: `limit` must be 1 to 30, checked before any network call.
+- **Parametrized tests**: `@pytest.mark.parametrize` runs one test with several inputs.
+- **Docstrings are part of the product**: the AI reads them to decide when and how to call a tool, so they must be accurate (I corrected "newest activity first" to "most recently created first").
+
+### Commands used
+| Command | Purpose |
+|---|---|
+| `python -m pytest -q` | Run all tests quietly |
+| `python -X utf8 script.py` | Force UTF-8 output on Windows (the `-I` isolated flag ignores `PYTHONIOENCODING`) |
+
+### Issues solved
+- My own test script crashed printing an emoji from a real issue title (Windows console cp1252 encoding). Not a server bug; fixed with `-X utf8`.
+- Proved the new tests can fail by removing the PR filter on purpose: exactly the two PR tests failed.
+
 ### Next task
-Add a second tool, `list_open_issues`, with tests written alongside it.
+Connect the MCP server to the local Ollama model, so a chat program can let `llama3.2:3b` call these tools. Start with a small script (`chat.py`) that sends a question to Ollama along with the tool list.

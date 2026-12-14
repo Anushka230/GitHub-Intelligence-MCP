@@ -38,6 +38,24 @@ async def get_repo_summary(owner: str, repo: str) -> dict:
         raise ToolError(str(exc)) from exc
 
 
+@mcp.tool()
+async def list_open_issues(owner: str, repo: str, limit: int = 10) -> list[dict]:
+    """List the open issues of a public GitHub repository (pull requests excluded).
+
+    Returns each issue's number, title, link, author, labels, comment count
+    and dates, most recently created first.
+
+    Args:
+        owner: The account that owns the repository, e.g. "python".
+        repo: The repository name, e.g. "cpython".
+        limit: How many issues to return, from 1 to 30 (default 10).
+    """
+    try:
+        return await github_client.list_open_issues(owner, repo, limit)
+    except github_client.GitHubError as exc:
+        raise ToolError(str(exc)) from exc
+
+
 if __name__ == "__main__":
     # stdio transport: the AI client starts this program and talks to it
     # through its standard input and output.

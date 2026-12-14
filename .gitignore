@@ -1,0 +1,40 @@
+# --- Python ---
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+
+# --- Node ---
+node_modules/
+
+# --- Secrets ---
+.env
+.env.*
+!.env.example
+
+# --- Local data and models ---
+*.gguf
+*.bin
+models/
+data/
+*.db
+*.sqlite3
+
+# --- Logs ---
+*.log
+logs/
+
+# --- Docker ---
+docker-compose.override.yml
+
+# --- Editor and OS ---
+.vscode/settings.json
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+$RECYCLE.BIN/
+System Volume Information/

@@ -110,5 +110,29 @@ You (chat) -> AI model (Ollama, local) -> MCP server (Python) -> GitHub API
 ### Issues solved
 - Tutorial code used `FastMCP`, which no longer exists in mcp 2.x. Fix: read the installed package and the error message, then use `MCPServer`.
 
+## Session 4: First real tool (`get_repo_summary`)
+
+### Work completed
+- Added `github_client.py`: an async helper that calls `GET /repos/{owner}/{repo}` on the GitHub API with `httpx` and returns a cleaned-up summary.
+- Added the `get_repo_summary` tool to `server.py`.
+- Handled errors: 404 (not found), 403/429 (rate limit), network failures, unexpected statuses.
+- Tested through the MCP client with a real repo (`modelcontextprotocol/python-sdk`) and a non-existent one.
+
+### Concepts learned
+- **async/await**: a function can wait on the network without freezing the program.
+- **HTTP status codes**: 200 OK, 404 not found, 403/429 blocked or rate-limited.
+- **Rate limit**: 60 unauthenticated requests per hour; an optional `GITHUB_TOKEN` environment variable raises it to 5000.
+- **Expected vs crash errors in MCP**: only `ToolError` shows its message to the AI. Any other exception is hidden behind "Error executing tool ...". I first used `ValueError` and the AI would have seen no useful message.
+- **Separating concerns**: network code lives in `github_client.py`, the MCP wrapper in `server.py`, so each is easier to test.
+
+### Commands used
+| Command | Purpose |
+|---|---|
+| `python -c "import inspect; ..."` | Read the installed SDK's source and signatures |
+| a small `Client(StdioServerParameters(...))` script | Start the server like an AI app would and call its tools |
+
+### Issues solved
+- Error messages were generic (`Error executing tool get_repo_summary`). Fix: raise `ToolError` instead of `ValueError`.
+
 ### Next task
-Add a real tool that calls the GitHub API with `httpx` (for example, get a repository's summary), and handle errors such as unknown repos and rate limits.
+Add tests (pytest) for `github_client.py` using a fake HTTP response so they do not depend on the internet, then add a second tool such as `list_open_issues`.

@@ -63,5 +63,31 @@ You (chat) -> AI model (Ollama, local) -> MCP server (Python) -> GitHub API
 - **The setting was ignored at first.** The Ollama service had started before the variable was visible to it, so the download went to C:. Fix: stop Ollama, move the files with robocopy (exit code 1 means "copied OK"), restart Ollama, confirm with `ollama list`.
 - **First commit message was `"..."`.** Not descriptive. From now on, messages say what changed.
 
+## Session 2: Python dependencies
+
+### Work completed
+- Verified `.venv` works (Python 3.10.1) and upgraded pip to 26.3.1 inside it.
+- Installed `mcp` 2.3.0 and `httpx` 0.29.0 (plus about 30 helper packages) into `.venv`.
+- Verified with `import mcp, httpx` and `pip check` (no broken requirements).
+- Added `requirements.txt` listing the two packages we chose.
+
+### Concepts learned
+- **Activation** only lasts for one terminal window; `python -m pip` always uses the pip that matches that Python.
+- **requirements.txt** lists the packages a project needs, so `pip install -r requirements.txt` rebuilds the setup. We list only direct dependencies; pip resolves the rest.
+- **mcp**: the official MCP Python SDK. **httpx**: HTTP client we will use to call the GitHub API.
+
+### Commands used
+| Command | Purpose |
+|---|---|
+| `.venv\Scripts\Activate.ps1` | Activate the virtual environment |
+| `.venv\Scripts\python.exe -m pip install --upgrade pip` | Upgrade pip inside the venv |
+| `.venv\Scripts\python.exe -m pip install mcp httpx` | Install the dependencies |
+| `.venv\Scripts\python.exe -m pip check` | Check for dependency conflicts |
+| `pip install -r requirements.txt` | Recreate the setup from the file |
+
+### Issues solved
+- `pip --version` showed the system pip on C:, not the venv's. Fix: use `python -m pip`.
+- Warning about `~ip-21.2.4.dist-info`: leftover folders from an interrupted pip upgrade. Deleted them from `.venv`.
+
 ### Next task
-Set up the Python project: activate `.venv`, upgrade pip, install the MCP SDK, and record dependencies in `requirements.txt`.
+Write the first MCP server file (`server.py`) with one simple tool, and run it.

@@ -1,8 +1,4 @@
-"""Tests for github_client.get_repo_summary.
-
-No real network calls: httpx.MockTransport answers with fake responses, so the
-tests are fast, repeatable and not affected by GitHub's rate limit.
-"""
+# these tests never hit the internet, httpx.MockTransport fakes GitHub
 
 import asyncio
 
@@ -31,8 +27,6 @@ FAKE_REPO = {
 
 
 def use_fake_github(monkeypatch, handler):
-    """Make github_client talk to `handler` instead of the real internet."""
-
     def fake_client(**kwargs):
         return REAL_ASYNC_CLIENT(transport=httpx.MockTransport(handler), **kwargs)
 

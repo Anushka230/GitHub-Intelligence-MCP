@@ -1,8 +1,3 @@
-"""Small helper for talking to the GitHub REST API.
-
-Kept separate from server.py so it can be tested without running the MCP server.
-"""
-
 import os
 
 import httpx
@@ -12,7 +7,7 @@ MAX_ISSUES = 30
 
 
 class GitHubError(Exception):
-    """A problem talking to GitHub, with a message safe to show to the user."""
+    pass
 
 
 def _headers() -> dict[str, str]:
@@ -20,7 +15,7 @@ def _headers() -> dict[str, str]:
         "Accept": "application/vnd.github+json",
         "User-Agent": "github-intelligence-mcp",
     }
-    # Optional: a token raises the rate limit from 60 to 5000 requests/hour.
+    # optional token: 5000 requests/hour instead of 60
     token = os.environ.get("GITHUB_TOKEN")
     if token:
         headers["Authorization"] = f"Bearer {token}"
@@ -28,10 +23,6 @@ def _headers() -> dict[str, str]:
 
 
 async def _get_json(path: str, owner: str, repo: str, params: dict | None = None):
-    """GET a GitHub API path and return the parsed JSON.
-
-    All error handling lives here so every tool reports problems the same way.
-    """
     url = f"{GITHUB_API}{path}"
     try:
         async with httpx.AsyncClient(timeout=15) as client:
@@ -54,12 +45,11 @@ async def _get_json(path: str, owner: str, repo: str, params: dict | None = None
 
 
 async def list_open_issues(owner: str, repo: str, limit: int = 10) -> list[dict]:
-    """Fetch up to `limit` open issues (pull requests are left out)."""
     if not 1 <= limit <= MAX_ISSUES:
         raise GitHubError(f"limit must be between 1 and {MAX_ISSUES}.")
 
-    # GitHub's issues endpoint also returns pull requests, so ask for a full
-    # page (100) and filter, otherwise PRs could crowd out real issues.
+    # the issues endpoint also returns pull requests, so fetch a full page
+    # and filter them out, otherwise PRs can push real issues out of the limit
     items = await _get_json(
         f"/repos/{owner}/{repo}/issues",
         owner,
@@ -83,7 +73,6 @@ async def list_open_issues(owner: str, repo: str, limit: int = 10) -> list[dict]
 
 
 async def get_repo_summary(owner: str, repo: str) -> dict:
-    """Fetch basic public details about one repository."""
     data = await _get_json(f"/repos/{owner}/{repo}", owner, repo)
     license_info = data.get("license") or {}
     return {

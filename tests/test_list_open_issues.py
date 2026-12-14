@@ -1,4 +1,4 @@
-"""Tests for github_client.list_open_issues (offline, fake GitHub)."""
+# offline tests, fake GitHub responses
 
 import asyncio
 
@@ -26,7 +26,7 @@ def make_issue(number, **extra):
 
 
 def make_pr(number):
-    # GitHub marks pull requests inside the issues list with a "pull_request" key.
+    # PRs in the issues list have a "pull_request" key
     return make_issue(number, pull_request={"url": "https://example.test"})
 
 

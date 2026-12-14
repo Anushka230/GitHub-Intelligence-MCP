@@ -89,5 +89,26 @@ You (chat) -> AI model (Ollama, local) -> MCP server (Python) -> GitHub API
 - `pip --version` showed the system pip on C:, not the venv's. Fix: use `python -m pip`.
 - Warning about `~ip-21.2.4.dist-info`: leftover folders from an interrupted pip upgrade. Deleted them from `.venv`.
 
+## Session 3: First MCP server
+
+### Work completed
+- Created `server.py`: an MCP server named `github-intelligence` with one tool, `hello`.
+- Tested it with the SDK's own client: it started the server over stdio, listed the tool and called it successfully.
+
+### Concepts learned
+- **Tool**: a Python function the AI can call. The function name, type hints and docstring become the description the AI reads.
+- **stdio transport**: the AI app launches the server and talks to it through standard input/output. Running the file by hand looks like it hangs because it waits for a client.
+- **mcp 2.x change**: `FastMCP` was renamed `MCPServer` (`from mcp.server.mcpserver import MCPServer`). Most tutorials still show the old name, so check the installed API first.
+- `if __name__ == "__main__":` runs code only when the file is executed directly.
+
+### Commands used
+| Command | Purpose |
+|---|---|
+| `python -c "import inspect ..."` | Inspect an installed library's real API |
+| `.venv\Scripts\python.exe server.py` | Start the server (waits for a client) |
+
+### Issues solved
+- Tutorial code used `FastMCP`, which no longer exists in mcp 2.x. Fix: read the installed package and the error message, then use `MCPServer`.
+
 ### Next task
-Write the first MCP server file (`server.py`) with one simple tool, and run it.
+Add a real tool that calls the GitHub API with `httpx` (for example, get a repository's summary), and handle errors such as unknown repos and rate limits.

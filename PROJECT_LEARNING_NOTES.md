@@ -89,6 +89,20 @@ Learned:
 - `@pytest.mark.parametrize` runs one test with several inputs.
 - My test script crashed printing an emoji from an issue title (Windows console encoding). Not a server bug. `python -X utf8` fixes it.
 
+## Session 7: chat.py (Ollama + the tools)
+
+- Wrote `chat.py`. It starts `server.py`, gets the tool list, sends my question and the tools to Ollama (`/api/chat` through `httpx`), runs whatever tool the model asks for, and gives the result back until the model answers in plain text.
+- Run it with `python chat.py "question"` for one answer, or without arguments for a chat.
+- Tried three questions: stars/language of a repo, 3 open issues, and a repo that doesn't exist. `llama3.2:3b` picked the right tool every time and used the real data. For the missing repo it passed on our "not found" error instead of making up a license.
+
+Learned:
+- Ollama needs the tool info in its own format (`type: function` plus name, description, parameters), but the content comes straight from the MCP server's tool list.
+- Tool calling is a loop: model asks for a tool, I run it, send the result back, model asks again or answers. I capped it at 5 rounds so it can't loop forever.
+- The 3B model adds made-up arguments (`stars=None`, `forks=None`) to tool calls. I filter the arguments against each tool's schema (`clean_args`) before calling.
+- The model sometimes adds its own formatting to answers. Fine for now.
+
+Commands: `python chat.py "..."`, `python -X utf8 chat.py` if the console chokes on emoji.
+
 ## Next
 
-Connect the Ollama model to the tools. First a small `chat.py` that sends a question and the tool list to Ollama, runs whichever tool the model picks, and prints the answer. Small models sometimes pick the wrong tool, so I'll test how well `llama3.2:3b` does.
+Write a README so the repo makes sense to someone visiting it (what it is, setup steps, how to run the server and `chat.py`). After that, more tools (recent commits, contributors) and tests for `chat.py`'s helper functions.

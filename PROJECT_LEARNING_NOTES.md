@@ -134,5 +134,29 @@ You (chat) -> AI model (Ollama, local) -> MCP server (Python) -> GitHub API
 ### Issues solved
 - Error messages were generic (`Error executing tool get_repo_summary`). Fix: raise `ToolError` instead of `ValueError`.
 
+## Session 5: Automated tests
+
+### Work completed
+- Installed `pytest` and added `requirements-dev.txt` (includes `requirements.txt`) and `pytest.ini`.
+- Wrote 11 tests in `tests/test_github_client.py` covering success, missing license, URL, 404, 403 (rate limit vs refusal), 429, 500, network failure and the optional `GITHUB_TOKEN`.
+- Proved the tests can fail: deliberately broke the 404 check, saw exactly one test fail, restored the file with `git checkout`.
+
+### Concepts learned
+- **Unit test**: a small function that checks one behavior and passes or fails.
+- **Mock**: a stand-in for something slow or unreliable. `httpx.MockTransport` plays the part of GitHub, so tests need no internet and ignore rate limits.
+- **monkeypatch**: pytest's way to swap something out for one test only and undo it afterwards.
+- **Checking a test can fail**: a test that cannot fail proves nothing.
+- **Dev dependencies**: tools only needed for development live in `requirements-dev.txt`.
+
+### Commands used
+| Command | Purpose |
+|---|---|
+| `pip install -r requirements-dev.txt` | Install runtime and development packages |
+| `python -m pytest -v` | Run all tests with one line per test |
+| `git checkout -- <file>` | Discard uncommitted changes to a file (restores the last commit) |
+
+### Issues solved
+- None this session; the tests passed first time, so we verified them by breaking the code on purpose.
+
 ### Next task
-Add tests (pytest) for `github_client.py` using a fake HTTP response so they do not depend on the internet, then add a second tool such as `list_open_issues`.
+Add a second tool, `list_open_issues`, with tests written alongside it.

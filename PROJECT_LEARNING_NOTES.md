@@ -145,6 +145,16 @@ Learned:
 
 Commands: `python -m pytest -q`
 
+## Session 10: README
+
+- Wrote `README.md`: what the project is, the tools, setup, how to run `chat.py` and the tests, what's in the repo, and the limits.
+- Checked that every file and command it mentions exists, and that `requirements-dev.txt` resolves.
+
+Learned:
+- A README is what people see first on the repo page, so it should say what it does, how to run it, and what doesn't work well.
+- Keep the setup steps short and honest. I haven't tried them from a fresh clone yet.
+- Mark the token as optional and say what it changes (60 vs 5000 requests an hour).
+
 ## Next
 
-Write a README so the repo makes sense to someone visiting it (what it is, setup steps, how to run the server and `chat.py`). After that, more tools (recent commits, contributors) and tests for `chat.py`'s helper functions.
+Try the README setup from scratch in a new folder (fresh clone, new venv) and fix whatever breaks. After that: more tools (recent commits, contributors, search) and tests for the helper functions in `chat.py`.

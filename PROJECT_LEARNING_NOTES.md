@@ -314,4 +314,4 @@ Tests: 144 pass (`python -m pytest -q`).
 
 ## Next
 
-Tests for the helper functions in `chat.py`, move the repeated test helpers into one file, README tips (pip upgrade line, PowerShell execution policy for `activate`), and update the README tool table (it only lists three tools, the server has seven now). (uses my token and can see my private repo, so decide first whether the tool should ever show private repos). After that: tests for the helper functions in `chat.py`, move the repeated test helpers into one file, README tips (pip upgrade line, PowerShell execution policy for `activate`).
+Tests for the helper functions in `chat.py`, move the repeated test helpers into one file, README tips (pip upgrade line, PowerShell execution policy for `activate`), and update the README tool table (it only lists three tools, the server has seven now).

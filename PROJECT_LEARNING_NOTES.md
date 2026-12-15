@@ -291,6 +291,27 @@ Learned:
 
 Commands: `python chat.py "question"`
 
+## Session 18: list_my_repos (public only by default)
+
+Last tool from my Phase 2 list. My token can see my private repo, so I decided the rules before writing code.
+
+- Public repos only by default. Private ones only with an explicit `include_private=True`, and the tool description tells the model never to set it unless I clearly ask.
+- Wrote 26 tests first, all failed. Then added `list_my_repos(limit=30, include_private=False)` to `github_client.py` and as a tool in `server.py`.
+- It asks GitHub for `visibility=public` by default (`all` only with a real `True`), and also drops private repos on my side before returning, in case GitHub ever sends one. It follows pages if the filter leaves too few repos.
+- A missing or blank `GITHUB_TOKEN` fails straight away without calling GitHub. A 401 gets a clear message that never contains the token.
+- Checked the protections can fail: broke each one in turn (the drop-private safeguard, `is True`, the `visibility` default, the token check) and tests failed every time.
+- Live: default gave 13 repos, 0 private. `include_private=True` gave 14, 1 private. Through `chat.py` the model listed my 5 latest repos and the private repo's name appeared nowhere.
+
+Found a real hole while testing live: `include_private='yes'` (text) returned my private repo. The MCP layer converts argument types before my function runs, so `"yes"` had already become `True`. My `is True` check could not see it. Fix: `include_private: StrictBool = False` in `server.py` (from pydantic), which only accepts a real JSON `true` or `false`. Now `"yes"`, `"true"`, `"1"`, `"on"` and `1` are all refused before any request to GitHub.
+
+Learned:
+- Type conversion in the framework can undo a check inside my own function. Test through the real MCP layer, not only the helper function.
+- A tool that returns a list comes back as one text block per item. My first privacy tests only read the first block, so "no private repo in the result" passed without looking at the second repo. Always read every block, and make a test fail first before trusting it.
+- Privacy needs two layers: ask GitHub for the right thing, and also filter what comes back.
+- Even with all this, the token itself can still see my private repo. A token limited to public repos would be stronger, but I would lose `include_private`.
+
+Tests: 144 pass (`python -m pytest -q`).
+
 ## Next
 
-`list_my_repos` (uses my token and can see my private repo, so decide first whether the tool should ever show private repos). After that: tests for the helper functions in `chat.py`, move the repeated test helpers into one file, README tips (pip upgrade line, PowerShell execution policy for `activate`).
+Tests for the helper functions in `chat.py`, move the repeated test helpers into one file, README tips (pip upgrade line, PowerShell execution policy for `activate`), and update the README tool table (it only lists three tools, the server has seven now). (uses my token and can see my private repo, so decide first whether the tool should ever show private repos). After that: tests for the helper functions in `chat.py`, move the repeated test helpers into one file, README tips (pip upgrade line, PowerShell execution policy for `activate`).

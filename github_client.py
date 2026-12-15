@@ -13,6 +13,7 @@ MAX_ISSUES = 30
 MAX_COMMITS = 30
 MAX_BRANCHES = 100
 MAX_SEARCH_RESULTS = 30
+MAX_REPOS = 100
 
 # what each sort name adds to the request (best match is GitHub's default)
 SEARCH_SORTS = {
@@ -44,7 +45,7 @@ def _headers() -> dict[str, str]:
     return headers
 
 
-async def _get_json(path: str, owner: str, repo: str, params: dict | None = None):
+async def _get_json(path: str, owner: str = "", repo: str = "", params: dict | None = None):
     url = f"{GITHUB_API}{path}"
     try:
         async with httpx.AsyncClient(timeout=15) as client:
@@ -52,7 +53,11 @@ async def _get_json(path: str, owner: str, repo: str, params: dict | None = None
     except httpx.HTTPError as exc:
         raise GitHubError(f"Could not reach GitHub: {exc.__class__.__name__}") from exc
 
+    if response.status_code == 401:
+        raise GitHubError("GitHub rejected the token (401). Check GITHUB_TOKEN in .env.")
     if response.status_code == 404:
+        if not owner:
+            raise GitHubError("GitHub could not find that (404).")
         raise GitHubError(f"Repository '{owner}/{repo}' was not found.")
     if response.status_code in (403, 429):
         remaining = response.headers.get("x-ratelimit-remaining")
@@ -104,6 +109,51 @@ async def list_open_issues(owner: str, repo: str, limit: int = 10) -> list[dict]
         }
         for issue in issues[:limit]
     ]
+
+
+async def list_my_repos(limit: int = 30, include_private: bool = False) -> list[dict]:
+    if not 1 <= limit <= MAX_REPOS:
+        raise GitHubError(f"limit must be between 1 and {MAX_REPOS}.")
+    # "my repos" means the owner of the token, so there has to be one
+    if not os.environ.get("GITHUB_TOKEN", "").strip():
+        raise GitHubError("list_my_repos needs a GITHUB_TOKEN in the .env file.")
+
+    # only the real True unlocks private repos, not "yes" or "false" typed by a model
+    show_private = include_private is True
+    found = []
+
+    for page in range(1, MAX_PAGES + 1):
+        items = await _get_json(
+            "/user/repos",
+            params={
+                "visibility": "all" if show_private else "public",
+                "affiliation": "owner",
+                "sort": "updated",
+                "per_page": PER_PAGE,
+                "page": page,
+            },
+        )
+        for item in items:
+            # second safeguard: even if GitHub sends a private repo, drop it
+            if item["private"] and not show_private:
+                continue
+            found.append(
+                {
+                    "name": item["name"],
+                    "description": item.get("description"),
+                    "language": item.get("language"),
+                    "stars": item["stargazers_count"],
+                    "private": item["private"],
+                    "fork": item["fork"],
+                    "archived": item["archived"],
+                    "updated_at": item["updated_at"],
+                    "url": item["html_url"],
+                }
+            )
+        if len(found) >= limit or len(items) < PER_PAGE:
+            break
+
+    return found[:limit]
 
 
 async def search_issues(

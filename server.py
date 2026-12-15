@@ -1,5 +1,6 @@
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+from pydantic import StrictBool
 
 import github_client
 
@@ -107,6 +108,26 @@ async def search_issues(
     """
     try:
         return await github_client.search_issues(owner, repo, query, state, limit, sort)
+    except github_client.GitHubError as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool()
+async def list_my_repos(limit: int = 30, include_private: StrictBool = False) -> list[dict]:
+    """List the GitHub repositories owned by the user of this server (the owner
+    of the GITHUB_TOKEN), most recently updated first.
+
+    Only PUBLIC repositories are returned. Never set include_private to true
+    unless the user clearly asks for their private repositories.
+
+    Each repo has its name, description, language, stars, whether it is a fork
+    or archived, the last update date and its link.
+
+    limit: how many repos to return, 1 to 100 (default 30)
+    include_private: false (default) = public repos only, true = also private ones
+    """
+    try:
+        return await github_client.list_my_repos(limit, include_private)
     except github_client.GitHubError as exc:
         raise ToolError(str(exc)) from exc
 

@@ -237,6 +237,27 @@ Learned:
 
 Commands: `python -m pytest -q`
 
+## Session 15: search_issues
+
+Third new tool, test-first. This one needed the most care because the model supplies free text that goes into GitHub's search query.
+
+- Wrote 31 tests first, all failed. Then added `search_issues(owner, repo, query, state="open", limit=10)` to `github_client.py` and as a tool in `server.py`. 98 tests pass.
+- The code builds the query itself: `repo:owner/repo is:issue state:open <text>`. `state` is open, closed or all, `limit` is 1 to 30.
+- Result is `{"total_count": N, "issues": [...]}` so the model knows how many matches there are in total, not only how many it was given.
+- Safety: GitHub combines several `repo:` filters, so text like `repo:someone/else` would search other repos. The search text can't contain `repo:`, `org:`, `user:`, `is:`, `type:` or `state:` filters (checked with a regular expression), and `owner`/`repo` must be plain names. `label:bug` and similar still work.
+- Checked the tests can fail: switched the filter check off, exactly the 6 scope tests failed.
+- Added a 422 message to `_get_json`: GitHub answers 422 when the repo doesn't exist or the search text is bad.
+- Live on python-sdk: 25 open and 198 closed issues mention "timeout". `repo:torvalds/linux bug` and `is:pr bug` were blocked before any request was made.
+
+Learned:
+- Anything a model types into a query is untrusted input. Validate it before it reaches the API, and write tests for the attacks, not only for the normal case.
+- Search has its own rate limit (30 a minute) and wraps its results in `items` with a `total_count`.
+- Results come back best match first, not by date. The model said "newest two" but just took the first two, so the claim was wrong. I should add a `sort` option.
+- A tool that returns a plain `dict` has no `structured_content`, only JSON text. `chat.py` reads the text so it doesn't matter, but my test script assumed otherwise and crashed.
+- The model sent `limit` as the text `'30'`. The SDK converted it, but small models are sloppy, which is one more reason to validate.
+
+Commands: `python -m pytest -q`
+
 ## Next
 
-Two more tools: `search_issues` (its own rate limit of 30 a minute, results come inside an `items` wrapper) and `list_my_repos` (uses my token, can include private repos). Then: tests for the helper functions in `chat.py`, move the repeated test helpers into one file, README tips (pip upgrade line, PowerShell execution policy for `activate`).
+Add a `sort` option to `search_issues` (best match, newest, recently updated). Then `list_my_repos` (uses my token and can see my private repo, so decide first whether the tool should ever show private repos). After that: tests for the helper functions in `chat.py`, move the repeated test helpers into one file, README tips (pip upgrade line, PowerShell execution policy for `activate`).

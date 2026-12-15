@@ -1,4 +1,5 @@
 import os
+import re
 from pathlib import Path
 
 import httpx
@@ -11,6 +12,11 @@ GITHUB_API = "https://api.github.com"
 MAX_ISSUES = 30
 MAX_COMMITS = 30
 MAX_BRANCHES = 100
+MAX_SEARCH_RESULTS = 30
+
+NAME_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
+# a filter like repo:x at the start of a word (also with a leading - to negate it)
+SCOPE_FILTER_RE = re.compile(r"(?:^|\s)-?(?:repo|org|user|is|type|state):", re.IGNORECASE)
 PER_PAGE = 100
 MAX_PAGES = 5
 
@@ -48,6 +54,11 @@ async def _get_json(path: str, owner: str, repo: str, params: dict | None = None
                 "GitHub rate limit reached. Wait a while, or set GITHUB_TOKEN."
             )
         raise GitHubError("GitHub refused the request (403).")
+    if response.status_code == 422:
+        raise GitHubError(
+            "GitHub rejected the request (422). The repository may not exist, "
+            "or the search text is invalid."
+        )
     if response.status_code == 409:
         raise GitHubError(f"Repository '{owner}/{repo}' is empty (it has no commits).")
     if response.status_code != 200:
@@ -86,6 +97,52 @@ async def list_open_issues(owner: str, repo: str, limit: int = 10) -> list[dict]
         }
         for issue in issues[:limit]
     ]
+
+
+async def search_issues(
+    owner: str, repo: str, query: str, state: str = "open", limit: int = 10
+) -> dict:
+    # owner and repo go straight into the search text, so they must be plain names
+    if not (NAME_RE.match(owner) and NAME_RE.match(repo)):
+        raise GitHubError("owner and repo must be plain names (letters, numbers, - _ .).")
+    if state not in ("open", "closed", "all"):
+        raise GitHubError("state must be open, closed or all.")
+    if not 1 <= limit <= MAX_SEARCH_RESULTS:
+        raise GitHubError(f"limit must be between 1 and {MAX_SEARCH_RESULTS}.")
+    query = query.strip()
+    if not query:
+        raise GitHubError("The search text can't be empty.")
+    # these filters could move the search to other repos, or to pull requests
+    if SCOPE_FILTER_RE.search(query):
+        raise GitHubError(
+            "The search text can't contain repo:, org:, user:, is:, type: or state: filters."
+        )
+
+    parts = [f"repo:{owner}/{repo}", "is:issue"]
+    if state != "all":
+        parts.append(f"state:{state}")
+    parts.append(query)
+
+    data = await _get_json(
+        "/search/issues", owner, repo, params={"q": " ".join(parts), "per_page": limit}
+    )
+    return {
+        "total_count": data["total_count"],
+        "issues": [
+            {
+                "number": issue["number"],
+                "title": issue["title"],
+                "url": issue["html_url"],
+                "author": (issue.get("user") or {}).get("login"),
+                "state": issue["state"],
+                "labels": [label["name"] for label in issue.get("labels", [])],
+                "comments": issue["comments"],
+                "created_at": issue["created_at"],
+                "updated_at": issue["updated_at"],
+            }
+            for issue in data["items"]
+        ],
+    }
 
 
 async def list_recent_commits(owner: str, repo: str, limit: int = 10) -> list[dict]:

@@ -13,7 +13,9 @@ HERE = Path(__file__).parent
 SYSTEM_PROMPT = (
     "You answer questions about GitHub repositories. "
     "Use the tools to get real data, never guess numbers. "
-    "If a tool returns an error, tell the user what went wrong."
+    "If a tool returns an error, tell the user what went wrong. "
+    "When the user asks for the newest or latest issues, call search_issues "
+    "with sort set to newest."
 )
 
 

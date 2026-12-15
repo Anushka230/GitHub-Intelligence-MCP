@@ -274,6 +274,23 @@ Learned:
 
 Commands: `python -m pytest -q`
 
+## Session 17: steering the small model with the system prompt
+
+The 3B model ignored the `sort` hint in the tool description, so I tried the system prompt in `chat.py`.
+
+- Added one sentence: when the user asks for the newest or latest issues, call `search_issues` with `sort` set to `newest`.
+- Same question as before ("newest two" timeout issues in python-sdk), run 3 times: all 3 called `search_issues` with `sort: 'newest'` and gave #3891 and #3851, which are correct. Before the change it failed 2 out of 2.
+- Regression check with other questions: stars still uses `get_repo_summary`, commits uses `list_recent_commits`, an authentication search uses `search_issues` without `sort`. All 109 tests still pass (`chat.py` has no tests of its own).
+- On one commits question I saw `fed2e3e` listed first, but the newest commit is `9d9dee2`. I had only printed two lines of that answer so I could not tell if the model reordered them. The tool returned the right order and a rerun was correct.
+
+Learned:
+- A small model pays more attention to the system prompt than to the tool descriptions.
+- The model's answers change from run to run, so one good run proves little. Run it a few times and check the tool's real output when something looks off.
+- This fix is narrow: one sentence per quirk, only tested with one phrasing, and a long prompt can confuse a small model. The tools still validate their inputs, so a sloppy call can't do harm.
+- Print the whole answer when checking, not just the first lines.
+
+Commands: `python chat.py "question"`
+
 ## Next
 
-Try a sentence in the `chat.py` system prompt about using `sort` for "newest/latest" and see if the model follows it. Then `list_my_repos` (uses my token and can see my private repo, so decide first whether the tool should ever show private repos). After that: tests for the helper functions in `chat.py`, move the repeated test helpers into one file, README tips (pip upgrade line, PowerShell execution policy for `activate`).
+`list_my_repos` (uses my token and can see my private repo, so decide first whether the tool should ever show private repos). After that: tests for the helper functions in `chat.py`, move the repeated test helpers into one file, README tips (pip upgrade line, PowerShell execution policy for `activate`).

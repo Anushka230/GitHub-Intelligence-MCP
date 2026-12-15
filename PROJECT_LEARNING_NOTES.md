@@ -103,6 +103,33 @@ Learned:
 
 Commands: `python chat.py "..."`, `python -X utf8 chat.py` if the console chokes on emoji.
 
+## Session 8: learning the GitHub REST API (no MCP)
+
+Went back to basics and wrote seven small scripts in `learning/` that call GitHub directly with `httpx`.
+
+- Made a fine-grained personal access token with read-only Contents, Issues, Pull requests (Metadata is added automatically), 30 day expiry.
+- Saved it in `.env` as `GITHUB_TOKEN`. `.gitignore` already ignores `.env`. `.env.example` is the safe template that gets committed.
+- Installed `python-dotenv` (added to `requirements.txt`) so `load_dotenv()` can read `.env`.
+- `01_whoami.py`: `GET /user`, proves the token works.
+- `02_my_repos.py`: `GET /user/repos`, my 14 repos (13 public, 1 private).
+- `03_issues_and_prs.py`: `/issues` vs `/pulls` on modelcontextprotocol/python-sdk.
+- `04_commits_and_branches.py`: commits and branches.
+- `05_search_issues.py`: `GET /search/issues` with GitHub's query syntax.
+- `06_pagination.py`: looping through pages to get all 164 branches.
+- `07_safe_requests.py`: one `get_json()` that turns 401, 403, 404, 422, 5xx and network failures into clear errors.
+
+Learned:
+- API = a way for one program to ask another for data. REST = doing that with URLs and HTTP. I only use GET, so nothing on GitHub can change.
+- Status codes: 2xx ok, 4xx my mistake (401 bad token, 403 not allowed or rate limited, 404 not found), 5xx GitHub's problem.
+- A token in the `Authorization: Bearer ...` header raises the rate limit from 60 to 5000 requests an hour. Search has its own limit of 30 a minute.
+- 404 can also mean a private repo I can't see. A 403 can be a rate limit or missing permission, `x-ratelimit-remaining` tells which.
+- `/issues` also returns pull requests (they have a `pull_request` key).
+- A commit has two authors: the name typed into git config (`commit.author.name`) and the real GitHub account (`author.login`), which can be `None`.
+- Lists stop at one page (30 by default, 100 max). I kept asking for `page=1, 2, ...` until a page came back short. The first script only saw 100 of 164 branches.
+- Never paste the token anywhere except `.env`, and check what Git sees with `git status` before committing.
+
+Noticed: `list_open_issues` in `github_client.py` only fetches one page (100 items), so on a busy repo it can miss issues. Also it doesn't load `.env` yet.
+
 ## Next
 
-Write a README so the repo makes sense to someone visiting it (what it is, setup steps, how to run the server and `chat.py`). After that, more tools (recent commits, contributors) and tests for `chat.py`'s helper functions.
+Use what the scripts showed in the real project: load `.env` in `github_client.py`, follow pages in `list_open_issues`, and add tests for it. Then write a README so the repo makes sense to someone visiting it (what it is, setup steps, how to run the server and `chat.py`). After that, more tools (recent commits, contributors) and tests for `chat.py`'s helper functions.

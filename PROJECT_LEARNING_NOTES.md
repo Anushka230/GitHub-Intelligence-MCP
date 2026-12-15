@@ -155,6 +155,26 @@ Learned:
 - Keep the setup steps short and honest. I haven't tried them from a fresh clone yet.
 - Mark the token as optional and say what it changes (60 vs 5000 requests an hour).
 
+## Session 11: MCP from the basics (`mcp_learning/`)
+
+Built a tiny MCP server and clients in `mcp_learning/`, with no GitHub in them, to understand how the two sides talk.
+
+- `01_calculator_server.py`: server with two tools, `add(a, b)` and `current_time()`.
+- `02_client.py`: starts the server, does the handshake and lists the tools.
+- `03_call_tools.py`: calls the tools and reads the results, including wrong calls (wrong type, missing argument, unknown tool).
+- `04_raw_messages.py`: no MCP library, just a subprocess and JSON lines on stdin/stdout, so I can see the real messages.
+
+Learned:
+- MCP is a standard way for an AI app (host, with a client inside) to use a server's tools, resources and prompts. One server works with any client. REST needs separate code for every API, MCP lets the client ask `tools/list` and get a machine-readable menu.
+- "FastMCP" is called `MCPServer` in mcp 2.x (`from mcp.server.mcpserver import MCPServer`). I did not install the separate `fastmcp` package, one SDK is enough.
+- A tool is a function. Its name comes from the function name, the description from the docstring, the arguments from the type hints. `a: float` means `add(2, 3)` gives `5.0`.
+- stdio: the client starts the server as a child process, one JSON message per line. The server must never `print()` to stdout, logs go to stderr. Closing stdin stops the server.
+- Flow: `initialize` -> `notifications/initialized` -> `tools/list` -> `tools/call`. Messages are JSON-RPC 2.0: a request has an `id` and gets a reply with the same `id`, a notification has no `id` and no reply.
+- A tool that fails still returns a normal result with `isError: true` and a message the model can read. A real JSON-RPC `error` is for protocol problems.
+- Streamable HTTP is the other transport (one URL, POST requests, for remote servers). I've only read about it so far.
+
+Commands: `python mcp_learning\01_calculator_server.py` (looks frozen, it waits for a client, Ctrl+C), `python mcp_learning\02_client.py`
+
 ## Next
 
-Try the README setup from scratch in a new folder (fresh clone, new venv) and fix whatever breaks. After that: more tools (recent commits, contributors, search) and tests for the helper functions in `chat.py`.
+Run the calculator over Streamable HTTP to see the second transport. Then try the README setup from scratch in a new folder (fresh clone, new venv) and fix whatever breaks. After that: more tools (recent commits, contributors, search) and tests for the helper functions in `chat.py`.

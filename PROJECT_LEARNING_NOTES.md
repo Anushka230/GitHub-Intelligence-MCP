@@ -175,6 +175,30 @@ Learned:
 
 Commands: `python mcp_learning\01_calculator_server.py` (looks frozen, it waits for a client, Ctrl+C), `python mcp_learning\02_client.py`
 
+## Session 12: Streamable HTTP
+
+Ran the same calculator server over HTTP instead of stdio.
+
+- `05_http_server.py`: imports the calculator from `01` and runs `mcp.run(transport="streamable-http", host="127.0.0.1", port=8000)`. The server waits at `http://127.0.0.1:8000/mcp`.
+- `05_http_client.py`: `Client("http://127.0.0.1:8000/mcp")`, lists the tools and calls `add` and `current_time`. If nothing is listening it prints a message instead of a traceback.
+
+Learned:
+- Only the transport changes. The tools and the messages are the same, a URL string replaces `StdioServerParameters` in the client.
+- With stdio the client starts the server and it dies with the client. With HTTP I start the server myself, it keeps running and many clients can connect.
+- Every MCP message is a `POST` to the one `/mcp` address. The server log showed `POST /mcp ... 200 OK`, so an HTTP MCP server is just a web server and the status codes from Phase 2 apply.
+- Uvicorn is the web server underneath (it came with `mcp`).
+- `host="127.0.0.1"` means only my computer can connect. `0.0.0.0` would open it to the whole network, and this server has no login.
+- `import 01_calculator_server` is not valid Python because the name starts with a digit, `importlib.import_module("01_calculator_server")` takes the name as a string.
+- The SDK uses its own HTTP library (`httpx2`), so catching `httpx.ConnectError` did not work. I check the port with a plain socket first instead.
+
+Commands: `python mcp_learning\05_http_server.py` in one terminal, `python mcp_learning\05_http_client.py` in another, Ctrl+C to stop the server.
+
+## README check (done between sessions 11 and 12)
+
+Tried the README setup from scratch in a temporary folder: fresh `git clone`, new `.venv`, `pip install -r requirements.txt` and `requirements-dev.txt`, `pytest` (32 passed), then `chat.py` with no `.env` and no token. All worked, so the token really is optional. Not covered: the `ollama pull` download (model was already there) and `activate` (I called the venv's python directly). A new venv shows a harmless "pip 21.2.4, newer version available" warning, I may add a line about it to the README, plus the PowerShell execution policy tip for `activate`.
+
+Also fixed my commit identity: the repo's git email is now my GitHub noreply address, so commits count for my account. The old commits were re-authored and force-pushed.
+
 ## Next
 
-Run the calculator over Streamable HTTP to see the second transport. Then try the README setup from scratch in a new folder (fresh clone, new venv) and fix whatever breaks. After that: more tools (recent commits, contributors, search) and tests for the helper functions in `chat.py`.
+More GitHub tools in `server.py` (recent commits, branches, search issues, my repos), each with tests, and tests for the helper functions in `chat.py`.

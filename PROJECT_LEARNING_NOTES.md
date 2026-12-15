@@ -130,6 +130,21 @@ Learned:
 
 Noticed: `list_open_issues` in `github_client.py` only fetches one page (100 items), so on a busy repo it can miss issues. Also it doesn't load `.env` yet.
 
+## Session 9: using the lessons in the real project
+
+- `github_client.py` now loads `.env` itself with `load_dotenv(Path(__file__).parent / ".env")`, so the token is found even if the server is started from another folder. A variable already set in Windows still wins over `.env`.
+- Made `list_open_issues` follow pages (test-first). It asks for `page=1, 2, ...` and stops when it has enough real issues, when a page comes back short, or after `MAX_PAGES = 5`.
+- Wrote 7 tests first and ran them to see them fail (6 failed, 1 passed by accident), then changed the code until all 32 passed.
+- Checked live: 30 issues from python-sdk, no duplicates.
+
+Learned:
+- Test-first: the failing tests describe what the code should do, and watching them fail proves they test something. The one that passed straight away is still useful as a guard against fetching too many pages.
+- The fake server in the tests records which pages were asked for, so I can check the number of requests and not just the result.
+- The page cap exists so one question can never burn through the rate limit.
+- The token is read-only but it can see my private repos, so anything the tools return about them could leak if I share an answer.
+
+Commands: `python -m pytest -q`
+
 ## Next
 
-Use what the scripts showed in the real project: load `.env` in `github_client.py`, follow pages in `list_open_issues`, and add tests for it. Then write a README so the repo makes sense to someone visiting it (what it is, setup steps, how to run the server and `chat.py`). After that, more tools (recent commits, contributors) and tests for `chat.py`'s helper functions.
+Write a README so the repo makes sense to someone visiting it (what it is, setup steps, how to run the server and `chat.py`). After that, more tools (recent commits, contributors) and tests for `chat.py`'s helper functions.

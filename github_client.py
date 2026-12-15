@@ -9,6 +9,8 @@ load_dotenv(Path(__file__).parent / ".env")
 
 GITHUB_API = "https://api.github.com"
 MAX_ISSUES = 30
+PER_PAGE = 100
+MAX_PAGES = 5
 
 
 class GitHubError(Exception):
@@ -53,15 +55,20 @@ async def list_open_issues(owner: str, repo: str, limit: int = 10) -> list[dict]
     if not 1 <= limit <= MAX_ISSUES:
         raise GitHubError(f"limit must be between 1 and {MAX_ISSUES}.")
 
-    # the issues endpoint also returns pull requests, so fetch a full page
-    # and filter them out, otherwise PRs can push real issues out of the limit
-    items = await _get_json(
-        f"/repos/{owner}/{repo}/issues",
-        owner,
-        repo,
-        params={"state": "open", "per_page": 100},
-    )
-    issues = [item for item in items if "pull_request" not in item]
+    # the issues endpoint also returns pull requests, so keep fetching pages
+    # until there are enough real issues, the pages run out, or MAX_PAGES is hit
+    issues = []
+    for page in range(1, MAX_PAGES + 1):
+        items = await _get_json(
+            f"/repos/{owner}/{repo}/issues",
+            owner,
+            repo,
+            params={"state": "open", "per_page": PER_PAGE, "page": page},
+        )
+        issues.extend(item for item in items if "pull_request" not in item)
+        if len(issues) >= limit or len(items) < PER_PAGE:
+            break
+
     return [
         {
             "number": issue["number"],

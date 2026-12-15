@@ -155,3 +155,107 @@ def test_network_failure_is_reported(monkeypatch):
 
     with pytest.raises(github_client.GitHubError, match="Could not reach GitHub"):
         run(github_client.list_open_issues("octo", "demo"))
+
+
+# ---- pagination ----
+# a full page has 100 items, a shorter page means GitHub has nothing more
+
+def prs(start, count):
+    return [make_pr(n) for n in range(start, start + count)]
+
+
+def issues(start, count):
+    return [make_issue(n) for n in range(start, start + count)]
+
+
+def serve_pages(monkeypatch, pages):
+    # returns the list of page numbers that were requested
+    asked = []
+
+    def handler(request):
+        page = int(request.url.params.get("page", "1"))
+        asked.append(page)
+        items = pages[page - 1] if page <= len(pages) else []
+        return httpx.Response(200, json=items)
+
+    use_fake_github(monkeypatch, handler)
+    return asked
+
+
+def numbers(result):
+    return [issue["number"] for issue in result]
+
+
+def test_goes_to_next_page_when_first_is_all_prs(monkeypatch):
+    asked = serve_pages(monkeypatch, [prs(1, 100), issues(101, 5)])
+
+    result = run(github_client.list_open_issues("octo", "demo", limit=3))
+
+    assert numbers(result) == [101, 102, 103]
+    assert asked == [1, 2]
+
+
+def test_issues_keep_their_order_across_pages(monkeypatch):
+    page1 = prs(1, 98) + issues(99, 2)
+    page2 = issues(101, 3)
+    serve_pages(monkeypatch, [page1, page2])
+
+    result = run(github_client.list_open_issues("octo", "demo", limit=4))
+
+    assert numbers(result) == [99, 100, 101, 102]
+
+
+def test_does_not_ask_for_more_pages_once_limit_is_filled(monkeypatch):
+    page1 = issues(1, 10) + prs(11, 90)
+    asked = serve_pages(monkeypatch, [page1, issues(101, 5)])
+
+    result = run(github_client.list_open_issues("octo", "demo", limit=5))
+
+    assert numbers(result) == [1, 2, 3, 4, 5]
+    assert asked == [1]
+
+
+def test_stops_when_a_page_is_short(monkeypatch):
+    asked = serve_pages(monkeypatch, [prs(1, 100), issues(101, 3)])
+
+    result = run(github_client.list_open_issues("octo", "demo", limit=10))
+
+    assert numbers(result) == [101, 102, 103]
+    assert asked == [1, 2]
+
+
+def test_stops_when_next_page_is_empty(monkeypatch):
+    page1 = issues(1, 2) + prs(3, 98)
+    asked = serve_pages(monkeypatch, [page1, []])
+
+    result = run(github_client.list_open_issues("octo", "demo", limit=10))
+
+    assert numbers(result) == [1, 2]
+    assert asked == [1, 2]
+
+
+def test_gives_up_after_max_pages(monkeypatch):
+    asked = []
+
+    def handler(request):
+        asked.append(int(request.url.params.get("page", "1")))
+        return httpx.Response(200, json=prs(1, 100))  # every page is full of PRs
+
+    use_fake_github(monkeypatch, handler)
+
+    result = run(github_client.list_open_issues("octo", "demo", limit=5))
+
+    assert result == []
+    assert asked == list(range(1, github_client.MAX_PAGES + 1))
+
+
+def test_error_on_a_later_page_is_reported(monkeypatch):
+    def handler(request):
+        if request.url.params.get("page", "1") == "1":
+            return httpx.Response(200, json=prs(1, 100))
+        return httpx.Response(403, headers={"x-ratelimit-remaining": "0"})
+
+    use_fake_github(monkeypatch, handler)
+
+    with pytest.raises(github_client.GitHubError, match="rate limit"):
+        run(github_client.list_open_issues("octo", "demo", limit=5))

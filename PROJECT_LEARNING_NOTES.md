@@ -258,6 +258,22 @@ Learned:
 
 Commands: `python -m pytest -q`
 
+## Session 16: sort option for search_issues
+
+Test-first again.
+
+- Wrote 11 tests first: 10 failed, 1 passed straight away (default sends no sort parameters, a guard). Then added `sort` to `search_issues`: `best_match` (default), `newest`, `updated`. 109 tests pass.
+- A small table, `SEARCH_SORTS`, maps each name to the parameters GitHub needs: `best_match` adds nothing, `newest` adds `sort=created&order=desc`, `updated` adds `sort=updated&order=desc`. The code just does `params.update(SEARCH_SORTS[sort])`.
+- `sort` is lowercased and stripped first, so `" Newest "` works. An unknown value gives a clear error. It is never put in the search text, so it can't change the search scope.
+- Checked live on python-sdk against the real dates: `newest` is strictly descending by created date, `updated` by last activity, and the default is still best match.
+
+Learned:
+- A lookup table (dict) is easier to read and to extend than a chain of `if`s.
+- Check a "newest" feature against the real dates, not just against the parameters it sends.
+- The 3B model did not use `sort` even though the tool description says to. I asked the same question as before ("newest two") and it called `search_issues` without `sort`, then still said "the newest two" while printing a 2025 creation date next to it. The tool is right, the model is not reliable at picking optional arguments. A sentence in the system prompt of `chat.py` may help more than the tool description, I want to try that.
+
+Commands: `python -m pytest -q`
+
 ## Next
 
-Add a `sort` option to `search_issues` (best match, newest, recently updated). Then `list_my_repos` (uses my token and can see my private repo, so decide first whether the tool should ever show private repos). After that: tests for the helper functions in `chat.py`, move the repeated test helpers into one file, README tips (pip upgrade line, PowerShell execution policy for `activate`).
+Try a sentence in the `chat.py` system prompt about using `sort` for "newest/latest" and see if the model follows it. Then `list_my_repos` (uses my token and can see my private repo, so decide first whether the tool should ever show private repos). After that: tests for the helper functions in `chat.py`, move the repeated test helpers into one file, README tips (pip upgrade line, PowerShell execution policy for `activate`).

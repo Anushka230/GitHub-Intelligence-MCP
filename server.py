@@ -82,23 +82,31 @@ async def list_branches(
 
 @mcp.tool()
 async def search_issues(
-    owner: str, repo: str, query: str, state: str = "open", limit: int = 10
+    owner: str,
+    repo: str,
+    query: str,
+    state: str = "open",
+    limit: int = 10,
+    sort: str = "best_match",
 ) -> dict:
     """Search the issues (not pull requests) of one public GitHub repository.
 
     Returns total_count (all matches) and issues (the first `limit` of them,
-    best match first). Search is limited to this repository, and filters like
-    repo:, org:, user:, is: and state: are not allowed in the query text.
-    Filters such as label:bug or author:name can be used.
+    in the order given by sort). Search is limited to this repository, and
+    filters like repo:, org:, user:, is: and state: are not allowed in the
+    query text. Filters such as label:bug or author:name can be used.
 
     owner: account that owns the repo, e.g. "python"
     repo: repository name, e.g. "cpython"
     query: the words to search for, e.g. "timeout" or "label:bug crash"
     state: "open" (default), "closed" or "all"
     limit: how many issues to return, 1 to 30 (default 10)
+    sort: "best_match" (default), "newest" (most recently created first)
+          or "updated" (most recent activity first). Use "newest" when the
+          user asks for the newest or latest issues.
     """
     try:
-        return await github_client.search_issues(owner, repo, query, state, limit)
+        return await github_client.search_issues(owner, repo, query, state, limit, sort)
     except github_client.GitHubError as exc:
         raise ToolError(str(exc)) from exc
 

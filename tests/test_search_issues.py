@@ -226,3 +226,61 @@ def test_network_failure_is_reported(monkeypatch):
 
     with pytest.raises(github_client.GitHubError, match="Could not reach GitHub"):
         run(github_client.search_issues("octo", "demo", "timeout"))
+
+
+# ---- sort ----
+
+def test_default_sort_sends_no_sort_parameters(monkeypatch):
+    seen = capture_request(monkeypatch)
+    run(github_client.search_issues("octo", "demo", "timeout"))
+
+    params = seen[0].url.params
+    assert "sort" not in params
+    assert "order" not in params
+
+
+def test_best_match_sends_no_sort_parameters(monkeypatch):
+    seen = capture_request(monkeypatch)
+    run(github_client.search_issues("octo", "demo", "timeout", sort="best_match"))
+
+    assert "sort" not in seen[0].url.params
+
+
+def test_newest_sorts_by_creation_date_descending(monkeypatch):
+    seen = capture_request(monkeypatch)
+    run(github_client.search_issues("octo", "demo", "timeout", sort="newest"))
+
+    params = seen[0].url.params
+    assert params["sort"] == "created"
+    assert params["order"] == "desc"
+
+
+def test_updated_sorts_by_last_activity_descending(monkeypatch):
+    seen = capture_request(monkeypatch)
+    run(github_client.search_issues("octo", "demo", "timeout", sort="updated"))
+
+    params = seen[0].url.params
+    assert params["sort"] == "updated"
+    assert params["order"] == "desc"
+
+
+def test_sort_ignores_capitals_and_spaces(monkeypatch):
+    seen = capture_request(monkeypatch)
+    run(github_client.search_issues("octo", "demo", "timeout", sort=" Newest "))
+
+    assert seen[0].url.params["sort"] == "created"
+
+
+def test_sort_is_not_added_to_the_search_text(monkeypatch):
+    seen = capture_request(monkeypatch)
+    run(github_client.search_issues("octo", "demo", "timeout", sort="newest"))
+
+    assert "sort" not in seen[0].url.params["q"]
+
+
+@pytest.mark.parametrize("bad_sort", ["", "oldest", "stars", "created", "best match"])
+def test_unknown_sort_is_rejected(monkeypatch, bad_sort):
+    forbid_network(monkeypatch)
+
+    with pytest.raises(github_client.GitHubError, match="sort must be"):
+        run(github_client.search_issues("octo", "demo", "timeout", sort=bad_sort))

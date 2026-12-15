@@ -14,6 +14,13 @@ MAX_COMMITS = 30
 MAX_BRANCHES = 100
 MAX_SEARCH_RESULTS = 30
 
+# what each sort name adds to the request (best match is GitHub's default)
+SEARCH_SORTS = {
+    "best_match": {},
+    "newest": {"sort": "created", "order": "desc"},
+    "updated": {"sort": "updated", "order": "desc"},
+}
+
 NAME_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
 # a filter like repo:x at the start of a word (also with a leading - to negate it)
 SCOPE_FILTER_RE = re.compile(r"(?:^|\s)-?(?:repo|org|user|is|type|state):", re.IGNORECASE)
@@ -100,7 +107,12 @@ async def list_open_issues(owner: str, repo: str, limit: int = 10) -> list[dict]
 
 
 async def search_issues(
-    owner: str, repo: str, query: str, state: str = "open", limit: int = 10
+    owner: str,
+    repo: str,
+    query: str,
+    state: str = "open",
+    limit: int = 10,
+    sort: str = "best_match",
 ) -> dict:
     # owner and repo go straight into the search text, so they must be plain names
     if not (NAME_RE.match(owner) and NAME_RE.match(repo)):
@@ -109,6 +121,9 @@ async def search_issues(
         raise GitHubError("state must be open, closed or all.")
     if not 1 <= limit <= MAX_SEARCH_RESULTS:
         raise GitHubError(f"limit must be between 1 and {MAX_SEARCH_RESULTS}.")
+    sort = sort.strip().lower()
+    if sort not in SEARCH_SORTS:
+        raise GitHubError("sort must be best_match, newest or updated.")
     query = query.strip()
     if not query:
         raise GitHubError("The search text can't be empty.")
@@ -123,9 +138,9 @@ async def search_issues(
         parts.append(f"state:{state}")
     parts.append(query)
 
-    data = await _get_json(
-        "/search/issues", owner, repo, params={"q": " ".join(parts), "per_page": limit}
-    )
+    params = {"q": " ".join(parts), "per_page": limit}
+    params.update(SEARCH_SORTS[sort])
+    data = await _get_json("/search/issues", owner, repo, params=params)
     return {
         "total_count": data["total_count"],
         "issues": [

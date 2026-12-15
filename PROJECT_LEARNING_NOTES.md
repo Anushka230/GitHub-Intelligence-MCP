@@ -312,6 +312,22 @@ Learned:
 
 Tests: 144 pass (`python -m pytest -q`).
 
+## Session 19: README update
+
+The README still described three tools and the server has seven, so I rewrote the parts that were out of date.
+
+- Tools table now lists all 7 tools with their real arguments and limits.
+- Added a short note on the two safeguards: `search_issues` can't be pointed at another repo, and `list_my_repos` hides private repos unless `include_private` is a real `true`.
+- Setup tips: the optional pip upgrade line (a new venv ships an old pip and prints a harmless warning) and the PowerShell `Set-ExecutionPolicy` fix for `activate`.
+- Token section says `list_my_repos` needs a token and that a token can read private repos, so the other tools work on a private repo if asked.
+- Added four example questions that I actually ran, new rows for `mcp_learning/` and `.env.example`, and more honest limits (small model forgets optional arguments, 5 page cap, search limit of 30 a minute).
+- Checked it against the code: every tool in `server.py` is in the README, every path it mentions exists, no mention of any AI tool.
+
+Learned:
+- Docs go stale quickly. After adding a feature, check the README against the code, a small script can do it.
+- Only write examples I really ran. Anything else is a guess.
+- I did not re-run the from-scratch install test after these edits (the setup commands are the same apart from the two tips).
+
 ## Next
 
-Tests for the helper functions in `chat.py`, move the repeated test helpers into one file, README tips (pip upgrade line, PowerShell execution policy for `activate`), and update the README tool table (it only lists three tools, the server has seven now).
+Tests for the helper functions in `chat.py` (`clean_args`, the tool format conversion), and move the repeated test helpers into one file (there are six copies of `use_fake_github`).

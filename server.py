@@ -59,5 +59,26 @@ async def list_recent_commits(owner: str, repo: str, limit: int = 10) -> list[di
         raise ToolError(str(exc)) from exc
 
 
+@mcp.tool()
+async def list_branches(
+    owner: str, repo: str, limit: int = 30, search: str | None = None
+) -> list[dict]:
+    """List the branches of a public GitHub repository, in alphabetical order.
+
+    Each branch has its name, whether it is protected, and the short hash of
+    its latest commit. Use search to find branches whose name contains some
+    text (not case sensitive), e.g. "login".
+
+    owner: account that owns the repo, e.g. "python"
+    repo: repository name, e.g. "cpython"
+    limit: how many branches to return, 1 to 100 (default 30)
+    search: only return branches whose name contains this text (optional)
+    """
+    try:
+        return await github_client.list_branches(owner, repo, limit, search)
+    except github_client.GitHubError as exc:
+        raise ToolError(str(exc)) from exc
+
+
 if __name__ == "__main__":
     mcp.run()

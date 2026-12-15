@@ -218,6 +218,25 @@ Learned:
 
 Commands: `python -m pytest -q`
 
+## Session 14: list_branches
+
+Second new tool, test-first again.
+
+- Wrote 20 tests first (`tests/test_list_branches.py`), all failed. Then added `list_branches(owner, repo, limit=30, search=None)` to `github_client.py` and as a tool in `server.py`. 67 tests pass.
+- Each branch gives name, protected, and the short hash of its latest commit. `limit` is 1 to 100.
+- Plain listing only needs page 1, so I added an optional `search` (part of the name, not case sensitive). That makes pages matter, a match can be on any page.
+- It follows pages until it has `limit` matches, a page comes back short, or `MAX_PAGES` (5) is hit, same loop as `list_open_issues`.
+- Tried it live on python-sdk (164 branches): `startup-cost` only exists on page 2 and was found. The run made 6 requests, which matched the pages I expected (1 + 2 + 2 + 1).
+- Through `chat.py` the model called `list_branches` with `search='startup-cost'` by itself and answered correctly.
+
+Learned:
+- An empty search string is inside every name (`"" in "main"` is `True`), so "no search" needs no special case.
+- `limit` is capped at 100 so a small model doesn't get hundreds of entries at once.
+- Counting the requests a test run made is a good way to check that the paging works the way I think it does.
+- If nothing matches in the first 500 branches the tool returns an empty list, which looks the same as "no such branch". Fine for now, the cap protects the rate limit.
+
+Commands: `python -m pytest -q`
+
 ## Next
 
-More GitHub tools in `server.py` (branches with pagination, search issues, my repos), each with tests. Tests for the helper functions in `chat.py`. Move the repeated test helpers into one file. README tips (pip upgrade line, PowerShell execution policy for `activate`).
+Two more tools: `search_issues` (its own rate limit of 30 a minute, results come inside an `items` wrapper) and `list_my_repos` (uses my token, can include private repos). Then: tests for the helper functions in `chat.py`, move the repeated test helpers into one file, README tips (pip upgrade line, PowerShell execution policy for `activate`).

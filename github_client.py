@@ -10,6 +10,7 @@ load_dotenv(Path(__file__).parent / ".env")
 GITHUB_API = "https://api.github.com"
 MAX_ISSUES = 30
 MAX_COMMITS = 30
+MAX_BRANCHES = 100
 PER_PAGE = 100
 MAX_PAGES = 5
 
@@ -106,6 +107,39 @@ async def list_recent_commits(owner: str, repo: str, limit: int = 10) -> list[di
         }
         for item in items
     ]
+
+
+async def list_branches(
+    owner: str, repo: str, limit: int = 30, search: str | None = None
+) -> list[dict]:
+    if not 1 <= limit <= MAX_BRANCHES:
+        raise GitHubError(f"limit must be between 1 and {MAX_BRANCHES}.")
+
+    # an empty string is inside every name, so no search means no filter
+    wanted = (search or "").strip().lower()
+    found = []
+
+    # GitHub lists branches by name, so a match can be on any page
+    for page in range(1, MAX_PAGES + 1):
+        items = await _get_json(
+            f"/repos/{owner}/{repo}/branches",
+            owner,
+            repo,
+            params={"per_page": PER_PAGE, "page": page},
+        )
+        for item in items:
+            if wanted in item["name"].lower():
+                found.append(
+                    {
+                        "name": item["name"],
+                        "protected": item["protected"],
+                        "sha": item["commit"]["sha"][:7],
+                    }
+                )
+        if len(found) >= limit or len(items) < PER_PAGE:
+            break
+
+    return found[:limit]
 
 
 async def get_repo_summary(owner: str, repo: str) -> dict:

@@ -199,6 +199,25 @@ Tried the README setup from scratch in a temporary folder: fresh `git clone`, ne
 
 Also fixed my commit identity: the repo's git email is now my GitHub noreply address, so commits count for my account. The old commits were re-authored and force-pushed.
 
+## Session 13: list_recent_commits
+
+First new GitHub tool after the learning phases, written test-first.
+
+- Wrote 15 tests first (`tests/test_list_recent_commits.py`) and ran them: all 15 failed because the function didn't exist.
+- Added `list_recent_commits(owner, repo, limit=10)` to `github_client.py` and as a tool in `server.py`. Limit is 1 to 30.
+- Each commit gives: short hash (7 characters), first line of the message, author name, GitHub login (can be `None`), date, url.
+- Added a 409 case to `_get_json`: GitHub answers 409 for a repo with no commits, the message now says the repo is empty.
+- 47 tests pass. Tried it live over MCP and through `chat.py`: the model picked the new tool by itself and listed my last 3 commits correctly.
+
+Learned:
+- Writing the tests first made me decide the behavior before the code: what fields, what limit, what happens for an empty repo or a commit with no linked account.
+- The commit's author name (from `git config user.name`) and the GitHub login (the account the email belongs to) are different things. The model said "Abhay Stark" because I only gave it the name first. I can change the name with `git config user.name`.
+- The live result also proved the email fix: all my newest commits show up under my own account.
+- A new tool is three small pieces: the function in `github_client.py`, the wrapper in `server.py` that turns `GitHubError` into `ToolError`, and the tests.
+- The three test files repeat the same helper functions. Worth moving into one shared file later.
+
+Commands: `python -m pytest -q`
+
 ## Next
 
-More GitHub tools in `server.py` (recent commits, branches, search issues, my repos), each with tests, and tests for the helper functions in `chat.py`.
+More GitHub tools in `server.py` (branches with pagination, search issues, my repos), each with tests. Tests for the helper functions in `chat.py`. Move the repeated test helpers into one file. README tips (pip upgrade line, PowerShell execution policy for `activate`).

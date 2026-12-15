@@ -42,5 +42,22 @@ async def list_open_issues(owner: str, repo: str, limit: int = 10) -> list[dict]
         raise ToolError(str(exc)) from exc
 
 
+@mcp.tool()
+async def list_recent_commits(owner: str, repo: str, limit: int = 10) -> list[dict]:
+    """List the most recent commits of a public GitHub repository, newest first.
+
+    Each commit has a short hash, the first line of its message, the author's
+    name, the author's GitHub login (can be null) and the date.
+
+    owner: account that owns the repo, e.g. "python"
+    repo: repository name, e.g. "cpython"
+    limit: how many commits to return, 1 to 30 (default 10)
+    """
+    try:
+        return await github_client.list_recent_commits(owner, repo, limit)
+    except github_client.GitHubError as exc:
+        raise ToolError(str(exc)) from exc
+
+
 if __name__ == "__main__":
     mcp.run()

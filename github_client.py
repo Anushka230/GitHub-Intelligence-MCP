@@ -9,6 +9,7 @@ load_dotenv(Path(__file__).parent / ".env")
 
 GITHUB_API = "https://api.github.com"
 MAX_ISSUES = 30
+MAX_COMMITS = 30
 PER_PAGE = 100
 MAX_PAGES = 5
 
@@ -46,6 +47,8 @@ async def _get_json(path: str, owner: str, repo: str, params: dict | None = None
                 "GitHub rate limit reached. Wait a while, or set GITHUB_TOKEN."
             )
         raise GitHubError("GitHub refused the request (403).")
+    if response.status_code == 409:
+        raise GitHubError(f"Repository '{owner}/{repo}' is empty (it has no commits).")
     if response.status_code != 200:
         raise GitHubError(f"GitHub returned an unexpected status: {response.status_code}.")
     return response.json()
@@ -81,6 +84,27 @@ async def list_open_issues(owner: str, repo: str, limit: int = 10) -> list[dict]
             "updated_at": issue["updated_at"],
         }
         for issue in issues[:limit]
+    ]
+
+
+async def list_recent_commits(owner: str, repo: str, limit: int = 10) -> list[dict]:
+    if not 1 <= limit <= MAX_COMMITS:
+        raise GitHubError(f"limit must be between 1 and {MAX_COMMITS}.")
+
+    items = await _get_json(
+        f"/repos/{owner}/{repo}/commits", owner, repo, params={"per_page": limit}
+    )
+    return [
+        {
+            "sha": item["sha"][:7],
+            "message": item["commit"]["message"].split("\n")[0],
+            "author_name": item["commit"]["author"]["name"],
+            # None when the commit email isn't linked to a GitHub account
+            "author_login": (item.get("author") or {}).get("login"),
+            "date": item["commit"]["author"]["date"],
+            "url": item["html_url"],
+        }
+        for item in items
     ]
 
 

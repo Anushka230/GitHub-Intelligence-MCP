@@ -1,6 +1,11 @@
 import os
+from pathlib import Path
 
 import httpx
+from dotenv import load_dotenv
+
+# read .env from next to this file, so it works from any working folder
+load_dotenv(Path(__file__).parent / ".env")
 
 GITHUB_API = "https://api.github.com"
 MAX_ISSUES = 30

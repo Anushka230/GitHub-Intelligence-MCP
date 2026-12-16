@@ -1,5 +1,7 @@
 # GitHub Intelligence MCP
 
+[![tests](https://github.com/Anushka230/GitHub-Intelligence-MCP/actions/workflows/tests.yml/badge.svg)](https://github.com/Anushka230/GitHub-Intelligence-MCP/actions/workflows/tests.yml)
+
 A small MCP server that lets a local AI model look things up on GitHub. You ask a question like "what are the open issues in this repo?", the model picks a tool, the server calls the GitHub REST API, and the model answers using the real data.
 
 Everything runs on my own laptop. The model runs through Ollama, so there are no paid APIs. I built it as a way to learn Python, REST APIs, MCP and Git, and I'm adding to it as I go (see `PROJECT_LEARNING_NOTES.md` for the log).

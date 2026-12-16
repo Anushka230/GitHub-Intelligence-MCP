@@ -381,6 +381,24 @@ Learned:
 
 Commands: `python -m pytest -q`
 
+## Session 23: clear message when Ollama returns an error
+
+In Session 21 I noticed that `chat.py` only handled `httpx.ConnectError`. I checked it for real by pointing it at a model that does not exist: it ended with a long traceback. Ollama does answer with a useful body, `{"error": "model 'x' not found"}`, but the code never read it.
+
+- New `OllamaError`. `ask_ollama` raises it for any error status, using the text Ollama sent. A 404 also gets the fix (`ollama pull <model>`), and a body that is not JSON falls back to the HTTP status.
+- A timeout gives a "took too long" message, because the 3B model on CPU can be slow.
+- When a question fails, it is removed from the history, so the next question does not start from a half finished exchange.
+- One-shot mode prints the message and exits with code 1. Interactive mode prints it and asks for the next question.
+
+I wrote six tests first and saw them fail, then made them pass (173 tests now). Then I broke the new code on purpose in 7 ways (no rollback, no 404 hint, hint on every error, timeout not caught, error status ignored, error body ignored, no status fallback) and a test failed each time. I also ran it against the real Ollama with a missing model, and a normal question still worked.
+
+Learned:
+- Read the body of an error response, it often says exactly what is wrong.
+- My first version called `sys.exit(1)` inside the `async with` blocks. The MCP client wrapped it in an exception group and printed a huge traceback. Returning an exit code from `main` and exiting after everything has closed fixed it.
+- A test that only needs a status code and a body can use a plain `httpx.Response` in the fake transport, no real server needed.
+
+Commands: `python -m pytest -q`, `python chat.py "question"`
+
 ## Next
 
-Show a clear message in `chat.py` when Ollama answers with an error such as a missing model, with a test for it.
+Add a GitHub Actions workflow that runs the tests on every push. The tests are offline and need no token, so it should work without any secrets.

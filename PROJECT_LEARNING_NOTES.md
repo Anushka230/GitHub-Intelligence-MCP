@@ -467,6 +467,26 @@ Learned:
 
 Commands: `python -m pytest -q tests\test_chat.py`
 
+## Session 28: Linux and macOS setup in the README
+
+The README only had PowerShell commands, but GitHub Actions already runs the tests on Linux. I added a bash version of the setup next to the Windows one.
+
+- `python3 -m venv .venv`, `source .venv/bin/activate`, then the same pip and `ollama pull` lines.
+- A note to install Ollama from ollama.com/download first, and `ollama serve` if `ollama pull` cannot connect.
+- The `.env` copy step now shows both `Copy-Item` and `cp`.
+- The "Running it" and "Tests" blocks were labelled `powershell`, but the commands are the same everywhere, so they are now `bash` blocks with one sentence saying so.
+
+I did not test the chat part on Linux or macOS, because I only have a Windows machine. The CI run proves that the tests and the pip install work on Linux, nothing more. So the README says that plainly, and does not claim that I tested it there.
+
+Learned:
+- The activate script is the main difference between systems: `.venv\Scripts\activate` on Windows, `source .venv/bin/activate` on Linux and macOS. The rest is the same.
+- It is better to write what was checked and what was not than to let the README imply more.
+
+Commands: `python3 -m venv .venv`, `source .venv/bin/activate`
+
 ## Next
 
-The README only shows PowerShell commands, but the tests already pass on Linux in GitHub Actions. Add the equivalent commands for Linux and macOS (`source .venv/bin/activate`, and `ollama` installation) next to the Windows ones.
+Nothing is planned that the briefs ask for, the project is complete. Small things that would still help:
+- run the setup on a real Linux or macOS machine and update the README note with the result
+- delete the old local branch `backup-before-rewrite`
+- add a `LICENSE` file (I have to choose which one)

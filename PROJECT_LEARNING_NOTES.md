@@ -364,6 +364,23 @@ Noticed while reading, not changed: `main()` only catches `httpx.ConnectError`. 
 
 Commands: `python -m pytest -q tests\test_chat.py`
 
+## Session 22: shared test helpers
+
+Six test files each had their own copy of `use_fake_github` and `run`, and some also had identical copies of `reply_with` and `serve_pages`. I moved them into `tests/fake_github.py` and imported them where needed.
+
+- Same 167 tests pass before and after, so nothing about the behaviour changed.
+- About 145 duplicated lines are gone. If the way the fake GitHub is wired changes, there is now one place to edit.
+- I left `capture_request`, `forbid_network` and the search version of `reply_with` in their own files, because they differ slightly between files. `test_server_privacy.py` and `test_chat.py` also keep their own fakes.
+
+Checking it: I broke `serve_pages`, `run` and `reply_with` one at a time in the shared file, and each time tests failed. After restoring, all 167 passed again.
+
+Learned:
+- Merge only what is really identical. Helpers that look alike but differ a little should stay local, or the merge changes what the tests check.
+- pytest puts the `tests` folder on the import path, so `from fake_github import ...` works without extra setup.
+- A stray `cat` with no input in a shell command hangs waiting for stdin. I had to stop it and rerun.
+
+Commands: `python -m pytest -q`
+
 ## Next
 
-Move the repeated test helpers into one file (there are six copies of `use_fake_github`). After that, show a clear message in `chat.py` when Ollama answers with an error such as a missing model.
+Show a clear message in `chat.py` when Ollama answers with an error such as a missing model, with a test for it.

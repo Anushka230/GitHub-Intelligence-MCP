@@ -447,6 +447,26 @@ Learned:
 
 Commands: `grep -cF "<message>" github_client.py chat.py`
 
+## Session 27: tests for main() in chat.py
+
+`main()` was the last untested part of `chat.py`. It starts a real MCP server and talks to a real Ollama, so I replaced both with fakes: a small fake `Client` that remembers how it was started, an httpx client that uses `MockTransport`, and `input` replaced by a list of typed lines (all with `monkeypatch`).
+
+- One-shot mode: prints the answer and returns 0, joins the words into one question, prints no banner, and on an Ollama error prints the message and returns 1.
+- Interactive mode: prints the tool list, quits on an empty line or a line with only spaces, keeps the history between questions, and keeps going after an Ollama error without sending the failed question again.
+- Startup: `server.py` is started with the current Python and the right folder, and the server's tools are sent to Ollama.
+
+The first run failed in four places with `assert None == 0`. Interactive mode ended by falling off the end of `main`, so it returned `None`. That happens to mean success in `sys.exit`, but it was by accident, so I added `return 0`.
+
+Checking the tests: I broke `main()` in 16 ways (wrong exit codes, no `strip`, wrong server path or python, fresh history every question, and so on) and a test failed every time. One of my breaks did not change the behaviour at all (I added an unused lambda), so it showed as "missed". I redid it properly and it was caught. A "missed" result can mean a bad mutation, not only a weak test.
+
+Not covered: the "Can't reach Ollama" message is under `if __name__ == "__main__"`, so these tests cannot reach it. It would need a subprocess test, which is slow for one `print`.
+
+Learned:
+- `monkeypatch.setattr("builtins.input", ...)` and `capsys` are enough to test an interactive loop.
+- A function that sometimes returns a value and sometimes falls off the end is easy to get wrong. Returning the exit code explicitly is clearer.
+
+Commands: `python -m pytest -q tests\test_chat.py`
+
 ## Next
 
-`main()` in `chat.py` has no tests: the one-shot exit code (0 for an answer, 1 for an Ollama error) and the interactive loop that keeps going after an error. Both were checked by hand only. Add tests with a fake MCP client and a fake Ollama.
+The README only shows PowerShell commands, but the tests already pass on Linux in GitHub Actions. Add the equivalent commands for Linux and macOS (`source .venv/bin/activate`, and `ollama` installation) next to the Windows ones.

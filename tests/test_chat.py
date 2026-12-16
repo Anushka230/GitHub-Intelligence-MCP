@@ -272,3 +272,88 @@ def test_system_prompt_mentions_the_newest_rule():
     # this sentence is what makes the small model use sort=newest
     assert "newest" in chat.SYSTEM_PROMPT
     assert "search_issues" in chat.SYSTEM_PROMPT
+
+
+# ---- Ollama errors ----
+
+def run_failing_ollama(handler, history=None):
+    history = history if history is not None else [{"role": "system", "content": chat.SYSTEM_PROMPT}]
+
+    async def go():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+            return await chat.answer("hi?", http, FakeMCP(), ollama_tools("get_repo_summary"), history)
+
+    return go, history
+
+
+def test_missing_model_gives_a_clear_message_with_the_fix():
+    go, _ = run_failing_ollama(
+        lambda request: httpx.Response(404, json={"error": "model 'llama3.2:3b' not found"})
+    )
+
+    with pytest.raises(chat.OllamaError) as problem:
+        asyncio.run(go())
+
+    message = str(problem.value)
+    assert "model 'llama3.2:3b' not found" in message
+    assert f"ollama pull {chat.MODEL}" in message
+
+
+def test_other_errors_show_what_ollama_said():
+    go, _ = run_failing_ollama(
+        lambda request: httpx.Response(400, json={"error": "this model does not support tools"})
+    )
+
+    with pytest.raises(chat.OllamaError) as problem:
+        asyncio.run(go())
+
+    assert "this model does not support tools" in str(problem.value)
+    assert "ollama pull" not in str(problem.value)
+
+
+def test_error_without_a_json_body_still_mentions_the_status():
+    go, _ = run_failing_ollama(lambda request: httpx.Response(500, text="boom"))
+
+    with pytest.raises(chat.OllamaError) as problem:
+        asyncio.run(go())
+
+    assert "500" in str(problem.value)
+
+
+def test_slow_ollama_gives_a_timeout_message():
+    def handler(request):
+        raise httpx.ReadTimeout("too slow", request=request)
+
+    go, _ = run_failing_ollama(handler)
+
+    with pytest.raises(chat.OllamaError) as problem:
+        asyncio.run(go())
+
+    assert "too long" in str(problem.value)
+
+
+def test_failed_question_is_not_left_in_the_history():
+    go, history = run_failing_ollama(lambda request: httpx.Response(404, json={"error": "nope"}))
+
+    with pytest.raises(chat.OllamaError):
+        asyncio.run(go())
+
+    assert history == [{"role": "system", "content": chat.SYSTEM_PROMPT}]
+
+
+def test_error_in_a_later_round_removes_the_whole_exchange_from_history():
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        if len(calls) == 1:
+            return httpx.Response(200, json=tool_reply(("get_repo_summary", {"owner": "o", "repo": "r"})))
+        return httpx.Response(500, json={"error": "crashed"})
+
+    go, history = run_failing_ollama(handler)
+
+    with pytest.raises(chat.OllamaError):
+        asyncio.run(go())
+
+    assert len(calls) == 2
+    assert history == [{"role": "system", "content": chat.SYSTEM_PROMPT}]

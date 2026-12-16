@@ -19,6 +19,10 @@ SYSTEM_PROMPT = (
 )
 
 
+class OllamaError(Exception):
+    pass
+
+
 def to_ollama_tools(mcp_tools):
     # Ollama wants the same info the MCP server gives us, just wrapped differently
     return [
@@ -42,20 +46,43 @@ def clean_args(args, schema):
 
 
 async def ask_ollama(http, messages, tools):
-    response = await http.post(
-        OLLAMA_URL,
-        json={"model": MODEL, "messages": messages, "tools": tools, "stream": False},
-    )
-    response.raise_for_status()
+    try:
+        response = await http.post(
+            OLLAMA_URL,
+            json={"model": MODEL, "messages": messages, "tools": tools, "stream": False},
+        )
+    except httpx.TimeoutException:
+        raise OllamaError("Ollama took too long to answer. A small CPU-only model can be slow, try again.")
+
+    if response.status_code >= 400:
+        raise OllamaError(error_text(response))
     return response.json()["message"]
+
+
+def error_text(response):
+    # Ollama sends {"error": "..."} when something is wrong
+    try:
+        detail = response.json()["error"]
+    except (ValueError, KeyError, TypeError):
+        detail = f"HTTP {response.status_code}"
+    text = f"Ollama returned an error: {detail}"
+    if response.status_code == 404:
+        text += f"\nIf the model is not installed, run: ollama pull {MODEL}"
+    return text
 
 
 async def answer(question, http, client, tools, history):
     schemas = {t["function"]["name"]: t["function"]["parameters"] for t in tools}
+    start = len(history)
     history.append({"role": "user", "content": question})
 
     for _ in range(MAX_ROUNDS):
-        message = await ask_ollama(http, history, tools)
+        try:
+            message = await ask_ollama(http, history, tools)
+        except OllamaError:
+            # forget this question, so the next one starts from a clean history
+            del history[start:]
+            raise
         history.append(message)
 
         calls = message.get("tool_calls")
@@ -86,8 +113,12 @@ async def main():
 
         # python chat.py "question here" -> one answer and exit
         if len(sys.argv) > 1:
-            print(await answer(" ".join(sys.argv[1:]), http, client, tools, history))
-            return
+            try:
+                print(await answer(" ".join(sys.argv[1:]), http, client, tools, history))
+            except OllamaError as problem:
+                print(problem)
+                return 1
+            return 0
 
         print(f"Loaded tools: {', '.join(t['function']['name'] for t in tools)}")
         print("Ask about a GitHub repo. Empty line to quit.")
@@ -95,11 +126,15 @@ async def main():
             question = input("\nyou> ").strip()
             if not question:
                 break
-            print(await answer(question, http, client, tools, history))
+            try:
+                print(await answer(question, http, client, tools, history))
+            except OllamaError as problem:
+                print(problem)
 
 
 if __name__ == "__main__":
     try:
-        asyncio.run(main())
+        sys.exit(asyncio.run(main()))
     except httpx.ConnectError:
         print("Can't reach Ollama at localhost:11434. Is it running?")
+        sys.exit(1)

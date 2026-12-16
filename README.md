@@ -32,7 +32,9 @@ Two things are checked on purpose:
 
 ## Setup
 
-Tested on Windows 11 with 12 GB of RAM, no GPU. Needs Python 3.10 or newer and [Ollama](https://ollama.com).
+Developed and used on Windows 11 with 12 GB of RAM, no GPU. Needs Python 3.10 or newer and [Ollama](https://ollama.com). The tests also run on Linux (GitHub Actions runs them on every push); I have not run the chat part on Linux or macOS myself, so the commands for those two are the standard ones and not something I checked on a real machine.
+
+Windows (PowerShell):
 
 ```powershell
 git clone https://github.com/Anushka230/GitHub-Intelligence-MCP.git
@@ -46,6 +48,22 @@ pip install -r requirements.txt
 ollama pull llama3.2:3b
 ```
 
+Linux and macOS:
+
+```bash
+git clone https://github.com/Anushka230/GitHub-Intelligence-MCP.git
+cd GitHub-Intelligence-MCP
+
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+
+ollama pull llama3.2:3b
+```
+
+On Linux and macOS install Ollama first from [ollama.com/download](https://ollama.com/download). If `ollama pull` says it can't connect, start it with `ollama serve` in another terminal.
+
 - The pip upgrade line is optional. A new virtual environment ships an old pip and prints a harmless "newer version available" warning.
 - If PowerShell refuses to run `activate` ("running scripts is disabled"), run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once and try again. You can also skip activating and call `.venv\Scripts\python.exe` directly.
 
@@ -55,7 +73,7 @@ Without a token GitHub allows 60 requests an hour, which is enough to try it. Wi
 
 1. On GitHub go to Settings, Developer settings, Personal access tokens, Fine-grained tokens.
 2. Give it read-only access to Contents, Issues and Pull requests.
-3. Copy `.env.example` to `.env` and put the token in it:
+3. Copy `.env.example` to `.env` (`Copy-Item .env.example .env` in PowerShell, `cp .env.example .env` on Linux and macOS) and put the token in it:
 
 ```
 GITHUB_TOKEN=github_pat_...
@@ -65,9 +83,11 @@ GITHUB_TOKEN=github_pat_...
 
 ## Running it
 
+With the virtual environment active, these commands are the same on Windows, Linux and macOS.
+
 Chat with the model (Ollama has to be running):
 
-```powershell
+```bash
 python chat.py                                   # interactive, empty line to quit
 python chat.py "How many stars does modelcontextprotocol/python-sdk have?"
 ```
@@ -82,7 +102,7 @@ Things that worked for me:
 
 Tests:
 
-```powershell
+```bash
 pip install -r requirements-dev.txt
 python -m pytest
 ```

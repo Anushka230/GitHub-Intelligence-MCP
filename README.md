@@ -109,6 +109,25 @@ The tests use fake GitHub responses, so they don't need internet or a token.
 - GitHub's search is limited to 30 requests a minute.
 - First answer after starting Ollama is slow (about a minute) while the model loads into RAM.
 
+## Troubleshooting
+
+`chat.py` prints these messages itself. The ones that start with "GitHub" come back from the tools, and the model usually repeats them in its answer.
+
+| Message | What it means and what to do |
+|---|---|
+| `Can't reach Ollama at localhost:11434. Is it running?` | Ollama is not started. Open the Ollama app, or run `ollama serve` in another terminal. `ollama list` shows whether it answers. |
+| `Ollama returned an error: model '...' not found` | The model is not installed. Run `ollama pull llama3.2:3b` (the message prints the exact command). |
+| `Ollama returned an error: ...` with other text | Ollama's own message is shown as it was sent, for example a model that does not support tools. Try the default model. |
+| `Ollama took too long to answer` | On a CPU the model can take a minute to load into RAM on the first question. Ask again, and close other heavy programs if it keeps happening. |
+| `GitHub rejected the token (401)` | The token in `.env` is wrong, expired or was revoked. Create a new one and replace the line in `.env`. |
+| `list_my_repos needs a GITHUB_TOKEN in the .env file.` | That tool only works with a token, see "GitHub token" above. |
+| `GitHub rate limit reached` | 60 requests an hour without a token. Wait, or add a token for 5000 an hour. |
+| `GitHub refused the request (403)` | The token has no access to that repository. Check the token's repository access and permissions. |
+| `Repository '...' was not found` | The name is misspelled, or the repo is private and the token cannot see it. |
+| `GitHub rejected the request (422)` | The search text is not valid for GitHub, or the repository does not exist. |
+
+After you edit `.env`, start `chat.py` again, the token is read when the program starts.
+
 ## Next
 
-Tests for `chat.py`, and cleaning up the repeated helpers in the test files.
+See the last section of `PROJECT_LEARNING_NOTES.md` for what I plan to do next.

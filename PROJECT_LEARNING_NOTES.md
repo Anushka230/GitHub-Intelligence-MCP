@@ -399,6 +399,26 @@ Learned:
 
 Commands: `python -m pytest -q`, `python chat.py "question"`
 
+## Session 24: tests on GitHub Actions
+
+Until now the tests only ran on my machine. I added `.github/workflows/tests.yml` so GitHub runs them on every push to `main` and on every pull request.
+
+- It checks out the repo, sets up Python (3.10 and 3.12), installs `requirements-dev.txt` and runs `python -m pytest -q`.
+- No secrets are used. The tests use a fake GitHub and a fake Ollama, so they never need the token.
+- `fail-fast` is off, so if one Python version fails I still see the result of the other.
+- Version numbers are in quotes (`"3.10"`), otherwise YAML reads them as the number 3.1.
+
+Before pushing I tested it the way CI would: a fresh clone, a new virtual environment, install, then pytest with no `.env` and no `GITHUB_TOKEN`. All 173 tests passed, so nothing depended on my local setup.
+
+After the push the real run finished with success for both Python versions, on Linux. I checked it through the public Actions API, because I don't have the `gh` tool installed.
+
+Learned:
+- A CI run starts from nothing: no `.env`, no virtual environment, no files that are git-ignored. A fresh clone is the closest way to test that locally.
+- Passing on Windows does not prove passing on Linux, so the first real run was worth waiting for.
+- `on:` in the YAML file is read by some tools as the boolean `true`. It is only a quirk of the parser I used to check the file, GitHub reads it correctly.
+
+Commands: `python -m pytest -q`, `git clone`, `python -m venv`
+
 ## Next
 
-Add a GitHub Actions workflow that runs the tests on every push. The tests are offline and need no token, so it should work without any secrets.
+Add a "tests" status badge to the top of the README, so the result of the workflow is visible on the repo page.

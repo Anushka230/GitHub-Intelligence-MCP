@@ -433,6 +433,20 @@ Learned:
 
 Commands: `curl -s -o /dev/null -w "%{http_code}" <url>`
 
+## Session 26: troubleshooting section in the README
+
+Sessions 23 to 25 changed what the program prints when something goes wrong, so I wrote it down in the README as a "Troubleshooting" table: the message, what it means, and what to do.
+
+- I copied the messages from the code (`chat.py` and `github_client.py`) instead of writing them from memory, then checked each one with grep so none of them is paraphrased. Ollama not running, model not installed, slow answers, bad token, missing token, rate limit, 403, repo not found and 422 are all covered.
+- I also noticed that the README's own "Next" section still listed the `chat.py` tests and the shared test helpers, which were finished in Sessions 21 and 22. It now points to this notes file, so the list cannot go out of date again.
+
+Learned:
+- Documentation that quotes messages should be checked against the code, because the code is what users actually see.
+- A "Next" list copied in two places gets stale in one of them. Keeping it in one place (this file) is easier.
+- A 404 from GitHub can mean either a wrong name or a private repo the token cannot see, so the table says both.
+
+Commands: `grep -cF "<message>" github_client.py chat.py`
+
 ## Next
 
-Add a "Troubleshooting" part to the README that explains the Ollama messages from Session 23 (model not installed, Ollama not running, slow answers) and the token errors, with what to do for each.
+`main()` in `chat.py` has no tests: the one-shot exit code (0 for an answer, 1 for an Ollama error) and the interactive loop that keeps going after an error. Both were checked by hand only. Add tests with a fake MCP client and a fake Ollama.

@@ -1,0 +1,274 @@
+# tests for the helper functions and the tool loop in chat.py
+# a fake Ollama (httpx.MockTransport) and a fake MCP client are used, so nothing
+# real is started
+
+import asyncio
+import json
+from types import SimpleNamespace
+
+import httpx
+import pytest
+
+import chat
+
+REPO_SCHEMA = {
+    "type": "object",
+    "properties": {"owner": {"type": "string"}, "repo": {"type": "string"}, "limit": {"type": "integer"}},
+    "required": ["owner", "repo"],
+}
+
+
+def make_tool(name="get_repo_summary", description="Gets a repo.", schema=REPO_SCHEMA):
+    return SimpleNamespace(name=name, description=description, input_schema=schema)
+
+
+def ollama_tools(*names):
+    return chat.to_ollama_tools([make_tool(n) for n in names])
+
+
+# ---- to_ollama_tools ----
+
+def test_tool_is_wrapped_in_the_format_ollama_wants():
+    result = chat.to_ollama_tools([make_tool("get_repo_summary", "Gets a repo.")])
+
+    assert result == [
+        {
+            "type": "function",
+            "function": {
+                "name": "get_repo_summary",
+                "description": "Gets a repo.",
+                "parameters": REPO_SCHEMA,
+            },
+        }
+    ]
+
+
+def test_missing_description_becomes_empty_text():
+    result = chat.to_ollama_tools([make_tool(description=None)])
+
+    assert result[0]["function"]["description"] == ""
+
+
+def test_no_tools_gives_empty_list():
+    assert chat.to_ollama_tools([]) == []
+
+
+def test_tool_order_is_kept():
+    result = chat.to_ollama_tools([make_tool("a"), make_tool("b"), make_tool("c")])
+
+    assert [t["function"]["name"] for t in result] == ["a", "b", "c"]
+
+
+# ---- clean_args ----
+
+def test_known_arguments_are_kept():
+    args = {"owner": "octo", "repo": "demo", "limit": 3}
+
+    assert chat.clean_args(args, REPO_SCHEMA) == args
+
+
+def test_made_up_arguments_are_dropped():
+    args = {"owner": "octo", "repo": "demo", "stars": 5, "language": "Python"}
+
+    assert chat.clean_args(args, REPO_SCHEMA) == {"owner": "octo", "repo": "demo"}
+
+
+def test_none_values_are_dropped():
+    args = {"owner": "octo", "repo": "demo", "limit": None}
+
+    assert chat.clean_args(args, REPO_SCHEMA) == {"owner": "octo", "repo": "demo"}
+
+
+def test_false_zero_and_empty_text_are_kept():
+    # these mean something, only None counts as "not given"
+    schema = {"properties": {"flag": {}, "count": {}, "text": {}}}
+    args = {"flag": False, "count": 0, "text": ""}
+
+    assert chat.clean_args(args, schema) == args
+
+
+def test_schema_without_properties_drops_everything():
+    assert chat.clean_args({"a": 1}, {}) == {}
+
+
+def test_no_arguments_stay_empty():
+    assert chat.clean_args({}, REPO_SCHEMA) == {}
+
+
+def test_original_arguments_are_not_changed():
+    args = {"owner": "octo", "junk": 1}
+    chat.clean_args(args, REPO_SCHEMA)
+
+    assert args == {"owner": "octo", "junk": 1}
+
+
+# ---- the tool loop (answer) ----
+
+class FakeMCP:
+    # stands in for the MCP client, remembers every call it gets
+    def __init__(self, texts=None, is_error=False):
+        self.texts = texts or ["tool result"]
+        self.is_error = is_error
+        self.calls = []
+
+    async def call_tool(self, name, args):
+        self.calls.append((name, args))
+        content = [SimpleNamespace(text=t) for t in self.texts]
+        return SimpleNamespace(content=content, is_error=self.is_error)
+
+
+def text_reply(text):
+    return {"message": {"role": "assistant", "content": text}}
+
+
+def tool_reply(*calls):
+    return {
+        "message": {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [{"function": {"name": n, "arguments": a}} for n, a in calls],
+        }
+    }
+
+
+def run_answer(replies, question="hi?", mcp=None, tools=None, history=None):
+    # replies: what the fake Ollama says, one item per request (the last one repeats)
+    mcp = mcp or FakeMCP()
+    tools = tools if tools is not None else ollama_tools("get_repo_summary")
+    history = history if history is not None else [{"role": "system", "content": chat.SYSTEM_PROMPT}]
+    requests = []
+
+    def handler(request):
+        requests.append(json.loads(request.content))
+        index = min(len(requests) - 1, len(replies) - 1)
+        return httpx.Response(200, json=replies[index])
+
+    async def go():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+            return await chat.answer(question, http, mcp, tools, history)
+
+    return asyncio.run(go()), requests, mcp, history
+
+
+def test_plain_answer_is_returned_without_calling_tools():
+    result, requests, mcp, _ = run_answer([text_reply("Hello there")])
+
+    assert result == "Hello there"
+    assert len(requests) == 1
+    assert mcp.calls == []
+
+
+def test_question_and_answer_are_added_to_history():
+    _, _, _, history = run_answer([text_reply("Hello there")], question="hi?")
+
+    assert [m["role"] for m in history] == ["system", "user", "assistant"]
+    assert history[1]["content"] == "hi?"
+    assert history[2]["content"] == "Hello there"
+
+
+def test_request_has_model_tools_and_no_streaming():
+    tools = ollama_tools("get_repo_summary")
+    _, requests, _, _ = run_answer([text_reply("ok")], tools=tools)
+
+    body = requests[0]
+    assert body["model"] == chat.MODEL
+    assert body["stream"] is False
+    assert body["tools"] == tools
+    assert body["messages"][0] == {"role": "system", "content": chat.SYSTEM_PROMPT}
+    assert body["messages"][-1] == {"role": "user", "content": "hi?"}
+
+
+def test_tool_call_is_run_and_its_result_goes_back_to_the_model():
+    replies = [
+        tool_reply(("get_repo_summary", {"owner": "octo", "repo": "demo"})),
+        text_reply("It has 3 stars."),
+    ]
+    mcp = FakeMCP(texts=["stars: 3"])
+
+    result, requests, mcp, history = run_answer(replies, mcp=mcp)
+
+    assert result == "It has 3 stars."
+    assert mcp.calls == [("get_repo_summary", {"owner": "octo", "repo": "demo"})]
+    assert len(requests) == 2
+    tool_message = requests[1]["messages"][-1]
+    assert tool_message == {"role": "tool", "tool_name": "get_repo_summary", "content": "stars: 3"}
+    assert history[-1]["content"] == "It has 3 stars."
+
+
+def test_made_up_arguments_never_reach_the_server():
+    replies = [
+        tool_reply(("get_repo_summary", {"owner": "octo", "repo": "demo", "stars": None, "language": "x"})),
+        text_reply("done"),
+    ]
+
+    _, _, mcp, _ = run_answer(replies)
+
+    assert mcp.calls == [("get_repo_summary", {"owner": "octo", "repo": "demo"})]
+
+
+def test_several_tool_calls_in_one_message_are_all_run_in_order():
+    replies = [
+        tool_reply(
+            ("get_repo_summary", {"owner": "a", "repo": "one"}),
+            ("get_repo_summary", {"owner": "b", "repo": "two"}),
+        ),
+        text_reply("both done"),
+    ]
+
+    result, requests, mcp, _ = run_answer(replies)
+
+    assert [args["repo"] for _, args in mcp.calls] == ["one", "two"]
+    assert [m["role"] for m in requests[1]["messages"][-2:]] == ["tool", "tool"]
+    assert result == "both done"
+
+
+def test_text_blocks_of_a_result_are_joined_with_new_lines():
+    replies = [tool_reply(("get_repo_summary", {"owner": "o", "repo": "r"})), text_reply("ok")]
+    mcp = FakeMCP(texts=["first", "second", "third"])
+
+    _, requests, _, _ = run_answer(replies, mcp=mcp)
+
+    assert requests[1]["messages"][-1]["content"] == "first\nsecond\nthird"
+
+
+def test_unknown_tool_does_not_crash_and_its_error_goes_back():
+    replies = [tool_reply(("multiply", {"a": 1, "b": 2})), text_reply("I can't do that")]
+    mcp = FakeMCP(texts=["Unknown tool: multiply"], is_error=True)
+
+    result, requests, mcp, _ = run_answer(replies, mcp=mcp)
+
+    assert mcp.calls == [("multiply", {})]  # no schema known, so no arguments are passed on
+    assert requests[1]["messages"][-1]["content"] == "Unknown tool: multiply"
+    assert result == "I can't do that"
+
+
+def test_stops_after_max_rounds_when_the_model_keeps_calling_tools():
+    replies = [tool_reply(("get_repo_summary", {"owner": "o", "repo": "r"}))]  # repeats forever
+
+    result, requests, mcp, _ = run_answer(replies)
+
+    assert len(requests) == chat.MAX_ROUNDS
+    assert len(mcp.calls) == chat.MAX_ROUNDS
+    assert "too many tools" in result
+
+
+def test_reply_with_no_content_gives_empty_text():
+    result, _, _, _ = run_answer([{"message": {"role": "assistant"}}])
+
+    assert result == ""
+
+
+def test_history_carries_over_to_the_next_question():
+    history = [{"role": "system", "content": chat.SYSTEM_PROMPT}]
+    run_answer([text_reply("first answer")], question="first?", history=history)
+
+    _, requests, _, _ = run_answer([text_reply("second answer")], question="second?", history=history)
+
+    sent = [m["content"] for m in requests[0]["messages"]]
+    assert sent == [chat.SYSTEM_PROMPT, "first?", "first answer", "second?"]
+
+
+def test_system_prompt_mentions_the_newest_rule():
+    # this sentence is what makes the small model use sort=newest
+    assert "newest" in chat.SYSTEM_PROMPT
+    assert "search_issues" in chat.SYSTEM_PROMPT

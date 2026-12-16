@@ -344,6 +344,26 @@ Learned:
 
 Commands: `python mcp_learning\06_github_client.py`
 
+## Session 21: tests for chat.py
+
+`chat.py` was the only file without tests, so I added `tests/test_chat.py` (23 tests). Since the code already existed, these tests describe what it does now, and I checked that they can actually fail.
+
+- `to_ollama_tools`: wraps each MCP tool in the format Ollama expects, keeps the order, and turns a missing description into empty text.
+- `clean_args`: keeps real arguments, drops made-up ones and `None`, but keeps `False`, `0` and empty text.
+- `answer` (the tool loop): uses a fake Ollama (`httpx.MockTransport`) and a small fake MCP client. It covers a plain answer, one tool call, several calls in one message, joined text blocks, an unknown tool, history carrying over, and the stop after `MAX_ROUNDS`.
+- The system prompt test checks that the `newest` sentence is still there, because the small model depends on it.
+
+Checking the tests: I broke `chat.py` on purpose in 16 different ways (removed the `None` filter, sent raw arguments, ran only the first tool call, stopped saving history, and so on). All 16 made a test fail. After each run I put the file back, and `git status` showed it clean.
+
+Learned:
+- Passing tests only mean something if they fail when the code is wrong.
+- A fake server for Ollama is just a function that returns canned replies, so the loop can be tested in a few seconds without the model.
+- My first mutation script crashed halfway and left `chat.py` broken. Restoring from a saved copy in a `finally` block fixed that.
+
+Noticed while reading, not changed: `main()` only catches `httpx.ConnectError`. If Ollama is running but the model is missing, it would probably end with a traceback instead of a clear message.
+
+Commands: `python -m pytest -q tests\test_chat.py`
+
 ## Next
 
-Tests for the helper functions in `chat.py` (`clean_args`, the tool format conversion), and move the repeated test helpers into one file (there are six copies of `use_fake_github`).
+Move the repeated test helpers into one file (there are six copies of `use_fake_github`). After that, show a clear message in `chat.py` when Ollama answers with an error such as a missing model.

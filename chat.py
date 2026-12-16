@@ -130,6 +130,7 @@ async def main():
                 print(await answer(question, http, client, tools, history))
             except OllamaError as problem:
                 print(problem)
+        return 0
 
 
 if __name__ == "__main__":

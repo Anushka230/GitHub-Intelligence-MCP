@@ -148,6 +148,10 @@ The tests use fake GitHub responses, so they don't need internet or a token.
 
 After you edit `.env`, start `chat.py` again, the token is read when the program starts.
 
+## License
+
+MIT, see [LICENSE](LICENSE).
+
 ## Next
 
 See the last section of `PROJECT_LEARNING_NOTES.md` for what I plan to do next.

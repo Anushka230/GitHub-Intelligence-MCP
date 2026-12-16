@@ -1,11 +1,10 @@
 # offline tests, fake GitHub responses
 
-import asyncio
-
 import httpx
 import pytest
 
 import github_client
+from fake_github import reply_with, run, serve_pages, use_fake_github
 
 REAL_ASYNC_CLIENT = httpx.AsyncClient
 TOKEN = "test-token-abc123"
@@ -37,21 +36,6 @@ def repos(prefix, start, count, private=False):
     return [make_repo(f"{prefix}-{n}", private=private) for n in range(start, start + count)]
 
 
-def use_fake_github(monkeypatch, handler):
-    def fake_client(**kwargs):
-        return REAL_ASYNC_CLIENT(transport=httpx.MockTransport(handler), **kwargs)
-
-    monkeypatch.setattr(github_client.httpx, "AsyncClient", fake_client)
-
-
-def run(coro):
-    return asyncio.run(coro)
-
-
-def reply_with(items):
-    return lambda request: httpx.Response(200, json=items)
-
-
 def capture_request(monkeypatch):
     seen = []
 
@@ -68,19 +52,6 @@ def forbid_network(monkeypatch):
         raise AssertionError("should not call GitHub")
 
     use_fake_github(monkeypatch, handler)
-
-
-def serve_pages(monkeypatch, pages):
-    asked = []
-
-    def handler(request):
-        page = int(request.url.params.get("page", "1"))
-        asked.append(page)
-        items = pages[page - 1] if page <= len(pages) else []
-        return httpx.Response(200, json=items)
-
-    use_fake_github(monkeypatch, handler)
-    return asked
 
 
 def names(result):

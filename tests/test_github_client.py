@@ -1,13 +1,10 @@
 # these tests never hit the internet, httpx.MockTransport fakes GitHub
 
-import asyncio
-
 import httpx
 import pytest
 
 import github_client
-
-REAL_ASYNC_CLIENT = httpx.AsyncClient
+from fake_github import run, use_fake_github
 
 FAKE_REPO = {
     "full_name": "octo/demo",
@@ -24,17 +21,6 @@ FAKE_REPO = {
     "pushed_at": "2026-01-01T00:00:00Z",
     "archived": False,
 }
-
-
-def use_fake_github(monkeypatch, handler):
-    def fake_client(**kwargs):
-        return REAL_ASYNC_CLIENT(transport=httpx.MockTransport(handler), **kwargs)
-
-    monkeypatch.setattr(github_client.httpx, "AsyncClient", fake_client)
-
-
-def run(coro):
-    return asyncio.run(coro)
 
 
 def test_success_returns_clean_summary(monkeypatch):

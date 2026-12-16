@@ -1,13 +1,10 @@
 # offline tests, fake GitHub responses
 
-import asyncio
-
 import httpx
 import pytest
 
 import github_client
-
-REAL_ASYNC_CLIENT = httpx.AsyncClient
+from fake_github import run, use_fake_github
 
 
 def make_issue(number, **extra):
@@ -24,17 +21,6 @@ def make_issue(number, **extra):
     }
     issue.update(extra)
     return issue
-
-
-def use_fake_github(monkeypatch, handler):
-    def fake_client(**kwargs):
-        return REAL_ASYNC_CLIENT(transport=httpx.MockTransport(handler), **kwargs)
-
-    monkeypatch.setattr(github_client.httpx, "AsyncClient", fake_client)
-
-
-def run(coro):
-    return asyncio.run(coro)
 
 
 def reply_with(items, total=None):

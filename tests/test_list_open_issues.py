@@ -1,13 +1,10 @@
 # offline tests, fake GitHub responses
 
-import asyncio
-
 import httpx
 import pytest
 
 import github_client
-
-REAL_ASYNC_CLIENT = httpx.AsyncClient
+from fake_github import reply_with, run, serve_pages, use_fake_github
 
 
 def make_issue(number, **extra):
@@ -28,21 +25,6 @@ def make_issue(number, **extra):
 def make_pr(number):
     # PRs in the issues list have a "pull_request" key
     return make_issue(number, pull_request={"url": "https://example.test"})
-
-
-def use_fake_github(monkeypatch, handler):
-    def fake_client(**kwargs):
-        return REAL_ASYNC_CLIENT(transport=httpx.MockTransport(handler), **kwargs)
-
-    monkeypatch.setattr(github_client.httpx, "AsyncClient", fake_client)
-
-
-def run(coro):
-    return asyncio.run(coro)
-
-
-def reply_with(items):
-    return lambda request: httpx.Response(200, json=items)
 
 
 def test_returns_clean_issue_fields(monkeypatch):
@@ -166,20 +148,6 @@ def prs(start, count):
 
 def issues(start, count):
     return [make_issue(n) for n in range(start, start + count)]
-
-
-def serve_pages(monkeypatch, pages):
-    # returns the list of page numbers that were requested
-    asked = []
-
-    def handler(request):
-        page = int(request.url.params.get("page", "1"))
-        asked.append(page)
-        items = pages[page - 1] if page <= len(pages) else []
-        return httpx.Response(200, json=items)
-
-    use_fake_github(monkeypatch, handler)
-    return asked
 
 
 def numbers(result):

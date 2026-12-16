@@ -484,9 +484,22 @@ Learned:
 
 Commands: `python3 -m venv .venv`, `source .venv/bin/activate`
 
+## Session 29: MIT license
+
+The repo had no license, which means that by default nobody else is allowed to reuse the code. I added the MIT license, a short and common one for small projects: others can use, copy and change the code, as long as they keep the copyright notice, and there is no warranty.
+
+- New `LICENSE` file with the standard MIT text, year 2026 (the year of the first commit), and my GitHub name as the copyright holder.
+- A short "License" section in the README that links to the file.
+- GitHub recognises the file by its text, so the repo page now shows "MIT license".
+
+Learned:
+- A public repo without a license is visible, but not free to reuse. The license is what gives that permission.
+- The copyright line names a person or a name I choose, so it is a decision for me, not something to copy from a template.
+
+Commands: none, it is a text file.
+
 ## Next
 
 Nothing is planned that the briefs ask for, the project is complete. Small things that would still help:
 - run the setup on a real Linux or macOS machine and update the README note with the result
 - delete the old local branch `backup-before-rewrite`
-- add a `LICENSE` file (I have to choose which one)

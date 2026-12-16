@@ -419,6 +419,20 @@ Learned:
 
 Commands: `python -m pytest -q`, `git clone`, `python -m venv`
 
+## Session 25: tests badge in the README
+
+I added a status badge under the title in `README.md`. It is an image that GitHub draws from the latest run of `tests.yml`, and clicking it opens the workflow page.
+
+- The badge address is `https://github.com/<user>/<repo>/actions/workflows/tests.yml/badge.svg`, so it follows the workflow by file name.
+- Before committing I requested both addresses with curl: the image came back as an SVG that said "passing", and the workflow page returned 200. That way I did not push a broken image.
+- If a push breaks a test, the badge turns red by itself, without any change to the README.
+
+Learned:
+- A badge is only a link to an image that GitHub generates, nothing runs in the README.
+- It is worth checking that a link works before putting it on the front page of the repo.
+
+Commands: `curl -s -o /dev/null -w "%{http_code}" <url>`
+
 ## Next
 
-Add a "tests" status badge to the top of the README, so the result of the workflow is visible on the repo page.
+Add a "Troubleshooting" part to the README that explains the Ollama messages from Session 23 (model not installed, Ollama not running, slow answers) and the token errors, with what to do for each.

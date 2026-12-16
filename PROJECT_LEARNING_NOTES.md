@@ -328,6 +328,22 @@ Learned:
 - Only write examples I really ran. Anything else is a guess.
 - I did not re-run the from-scratch install test after these edits (the setup commands are the same apart from the two tips).
 
+## Session 20: the same client against the GitHub server
+
+The Phase 3 brief said to integrate GitHub, but my learning clients had only talked to the calculator. So I wrote `mcp_learning/06_github_client.py`.
+
+- It is the same client code as `02` and `03`. The only change is the server file: `server.py` instead of `01_calculator_server.py`.
+- It discovers the 7 tools at runtime (names, required and optional arguments), then calls `get_repo_summary` and `list_recent_commits` on python-sdk, and `get_repo_summary` on a repo that doesn't exist.
+- The missing repo comes back as a normal result with `is_error: True` and the message "was not found", same pattern as the calculator's bad calls.
+
+Learned:
+- A client written once works with any MCP server. It was never told about GitHub, it learned the tools from `tools/list`.
+- Required and optional arguments come straight from the Python function signatures: `search_issues` needs `owner`, `repo`, `query` and has optional `state`, `limit`, `sort`; `list_my_repos` needs nothing.
+- A tool that returns a list comes back as one text block per item.
+- Phase 3 is now covered end to end: concepts, calculator server and client, stdio and HTTP, raw messages, and the real GitHub server used by both a simple client and `chat.py` with the local model.
+
+Commands: `python mcp_learning\06_github_client.py`
+
 ## Next
 
 Tests for the helper functions in `chat.py` (`clean_args`, the tool format conversion), and move the repeated test helpers into one file (there are six copies of `use_fake_github`).

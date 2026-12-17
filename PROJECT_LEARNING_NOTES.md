@@ -699,6 +699,28 @@ Learned:
 
 Commands: `git mv`, `python -m pytest -q`, `python chat.py "..."`
 
+## Session 37: final review of Phase 4
+
+Task for today: check all the tools against the Phase 4 brief, one last time, and fix what I find.
+
+What I checked and what I found:
+- Read-only: there is one `await client.get(` in `github_client.py`, no post/put/patch/delete, redirects are off. The token only goes in the Authorization header to api.github.com.
+- Input checks were not the same everywhere. The three oldest tools (`get_repo_summary`, `list_recent_commits`, `list_branches`) did not check owner and repo at all. Worse, no tool refused `..` or `.`. httpx folds `..` in a URL path, so `/repos/../user/issues` becomes `/user/issues`, a different endpoint. A name with a newline at the end also got through, because regex `$` matches before a trailing newline. Limits accepted `True` and text when the function was called directly.
+- Fix: three shared helpers (`_check_names`, `_check_owner`, `_check_limit`), `fullmatch` instead of `match`, and `.` / `..` refused. Every tool uses them now.
+- New `tests/test_all_tools.py` runs the same hostile names, limits and error codes (401, 403, 429, 404, 500, no network) against every tool through the real MCP layer. It also checks that the token never shows in a message or URL, that only GET goes to https api.github.com, and that every tool is in the README. 544 checks. I first saw 157 of them fail, then fixed the code. Then I broke the helpers on purpose 29 times and every break was caught. The full suite has 961 tests.
+- Secret scan over all commits: no token-shaped text, the real token is in no tracked file, `.env` is ignored.
+- Pagination: `list_issues`, `list_branches`, `get_repositories` and `list_my_repos` loop over pages (at most 5 pages of 100). `get_pull_requests`, `search_issues` and `list_recent_commits` use one request with `per_page` set to the limit. Directories in `get_file_content` stop at 100 entries and say so.
+- Names: the brief says `get_commits` and `get_branches`, mine are `list_recent_commits` and `list_branches`. I kept mine because they say what the tool does (only the newest commits, only 100 branches). Easy to rename if I want the exact names.
+
+End to end with `llama3.2:3b`, 13 questions (one per tool, plus a missing repo and a pull request number asked as an issue): 12 right at the first try. The miss: for "newest open pull requests" the model wrote a tool call as plain text with an invented name (`list_pull_requests`) and used no tool. This is the known 3B quirk from the README. One more answer was wrong at first (`search_issues` was the right tool but the answer said the data was empty); I asked it three more times and all three were correct, and calling the tool myself gave the right data, so it was the model and not the code.
+
+Learned:
+- Check the same rules in every tool with one test that loops over all of them. Per-tool tests missed the old tools.
+- A library can change a URL silently. Validate names before they are put in a path.
+- A model failure is not always a code failure. Rerun and call the tool directly before changing code.
+
+Commands: `python -m pytest -q`, `git log -p -S`, `python chat.py "..."`
+
 ## Next
 
-All nine tools of the Phase 4 brief exist now. Last step: check the whole list against the brief one more time (arguments, output, pagination, authentication errors, rate limits, missing repositories and issues, token security, input validation, no pull requests in issue counts, read-only), and run the final questions end to end with the local model. Then update the README tools table if anything is missing, and close Phase 4.
+Phase 4 is done. Left over, only if I want them: try the setup on a real Mac and fix the README note, and decide whether to rename `list_recent_commits` / `list_branches` to the names in the brief.

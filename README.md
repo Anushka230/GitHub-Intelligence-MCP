@@ -22,6 +22,7 @@ question -> local model (Ollama) -> MCP server (Python) -> GitHub REST API
 | `list_branches(owner, repo, limit=30, search=None)` | branches by name, `search` finds names containing some text, follows pages, `limit` 1 to 100 |
 | `search_issues(owner, repo, query, state="open", limit=10, sort="best_match")` | searches the issues of one repo, `state` is open, closed or all, `sort` is best_match, newest or updated |
 | `list_my_repos(limit=30, include_private=False)` | the repos owned by the token's account, needs a token |
+| `get_repositories(owner, limit=30, sort="updated")` | the public repos of any user or organization, `sort` is updated, created, pushed or name, follows pages, `limit` 1 to 100 |
 | `hello(name)` | just checks that the server is running |
 
 All tools only read data. Errors (repo not found, rate limit, no connection, bad input) come back as a readable message instead of a crash.

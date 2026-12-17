@@ -22,6 +22,14 @@ SEARCH_SORTS = {
     "updated": {"sort": "updated", "order": "desc"},
 }
 
+# what get_repositories can sort by: our name -> (GitHub sort, direction)
+REPO_SORTS = {
+    "updated": ("updated", "desc"),
+    "created": ("created", "desc"),
+    "pushed": ("pushed", "desc"),
+    "name": ("full_name", "asc"),
+}
+
 NAME_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
 # a filter like repo:x at the start of a word (also with a leading - to negate it)
 SCOPE_FILTER_RE = re.compile(r"(?:^|\s)-?(?:repo|org|user|is|type|state):", re.IGNORECASE)
@@ -58,6 +66,8 @@ async def _get_json(path: str, owner: str = "", repo: str = "", params: dict | N
     if response.status_code == 404:
         if not owner:
             raise GitHubError("GitHub could not find that (404).")
+        if not repo:
+            raise GitHubError(f"User or organization '{owner}' was not found.")
         raise GitHubError(f"Repository '{owner}/{repo}' was not found.")
     if response.status_code in (403, 429):
         remaining = response.headers.get("x-ratelimit-remaining")
@@ -111,6 +121,37 @@ async def list_open_issues(owner: str, repo: str, limit: int = 10) -> list[dict]
     ]
 
 
+def _repo_row(item: dict) -> dict:
+    return {
+        "name": item["name"],
+        "description": item.get("description"),
+        "language": item.get("language"),
+        "stars": item["stargazers_count"],
+        "private": item["private"],
+        "fork": item["fork"],
+        "archived": item["archived"],
+        "updated_at": item["updated_at"],
+        "url": item["html_url"],
+    }
+
+
+async def _collect_repos(path: str, params: dict, limit: int, show_private: bool, owner: str = "") -> list[dict]:
+    # walks the pages of a repo list until `limit` repos are found
+    found = []
+
+    for page in range(1, MAX_PAGES + 1):
+        items = await _get_json(path, owner=owner, params={**params, "per_page": PER_PAGE, "page": page})
+        for item in items:
+            # second safeguard: even if GitHub sends a private repo, drop it
+            if item["private"] and not show_private:
+                continue
+            found.append(_repo_row(item))
+        if len(found) >= limit or len(items) < PER_PAGE:
+            break
+
+    return found[:limit]
+
+
 async def list_my_repos(limit: int = 30, include_private: bool = False) -> list[dict]:
     if not 1 <= limit <= MAX_REPOS:
         raise GitHubError(f"limit must be between 1 and {MAX_REPOS}.")
@@ -120,40 +161,27 @@ async def list_my_repos(limit: int = 30, include_private: bool = False) -> list[
 
     # only the real True unlocks private repos, not "yes" or "false" typed by a model
     show_private = include_private is True
-    found = []
+    params = {
+        "visibility": "all" if show_private else "public",
+        "affiliation": "owner",
+        "sort": "updated",
+    }
+    return await _collect_repos("/user/repos", params, limit, show_private)
 
-    for page in range(1, MAX_PAGES + 1):
-        items = await _get_json(
-            "/user/repos",
-            params={
-                "visibility": "all" if show_private else "public",
-                "affiliation": "owner",
-                "sort": "updated",
-                "per_page": PER_PAGE,
-                "page": page,
-            },
-        )
-        for item in items:
-            # second safeguard: even if GitHub sends a private repo, drop it
-            if item["private"] and not show_private:
-                continue
-            found.append(
-                {
-                    "name": item["name"],
-                    "description": item.get("description"),
-                    "language": item.get("language"),
-                    "stars": item["stargazers_count"],
-                    "private": item["private"],
-                    "fork": item["fork"],
-                    "archived": item["archived"],
-                    "updated_at": item["updated_at"],
-                    "url": item["html_url"],
-                }
-            )
-        if len(found) >= limit or len(items) < PER_PAGE:
-            break
 
-    return found[:limit]
+async def get_repositories(owner: str, limit: int = 30, sort: str = "updated") -> list[dict]:
+    if not isinstance(owner, str) or not NAME_RE.match(owner):
+        raise GitHubError("owner must be a plain name (letters, numbers, - _ .).")
+    if not 1 <= limit <= MAX_REPOS:
+        raise GitHubError(f"limit must be between 1 and {MAX_REPOS}.")
+    sort_key = sort.strip().lower() if isinstance(sort, str) else ""
+    if sort_key not in REPO_SORTS:
+        raise GitHubError("sort must be updated, created, pushed or name.")
+
+    github_sort, direction = REPO_SORTS[sort_key]
+    params = {"type": "owner", "sort": github_sort, "direction": direction}
+    # /users/{name}/repos also works for organizations, and only ever lists public repos
+    return await _collect_repos(f"/users/{owner}/repos", params, limit, show_private=False, owner=owner)
 
 
 async def search_issues(

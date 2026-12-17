@@ -132,5 +132,24 @@ async def list_my_repos(limit: int = 30, include_private: StrictBool = False) ->
         raise ToolError(str(exc)) from exc
 
 
+@mcp.tool()
+async def get_repositories(owner: str, limit: int = 30, sort: str = "updated") -> list[dict]:
+    """List the public repositories of any GitHub user or organization.
+
+    Use list_my_repos instead when the user asks about their OWN repositories.
+
+    Each repo has its name, description, language, stars, whether it is a fork
+    or archived, the last update date and its link.
+
+    owner: the user or organization name, for example "modelcontextprotocol"
+    limit: how many repos to return, 1 to 100 (default 30)
+    sort: updated (default), created, pushed or name
+    """
+    try:
+        return await github_client.get_repositories(owner, limit, sort)
+    except github_client.GitHubError as exc:
+        raise ToolError(str(exc)) from exc
+
+
 if __name__ == "__main__":
     mcp.run()

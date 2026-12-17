@@ -52,7 +52,7 @@ async def list_issues(owner: str, repo: str, state: str = "open", limit: int = 1
 
 
 @mcp.tool()
-async def list_recent_commits(owner: str, repo: str, limit: int = 10) -> list[dict]:
+async def get_commits(owner: str, repo: str, limit: int = 10) -> list[dict]:
     """List the most recent commits of a public GitHub repository, newest first.
 
     Each commit has a short hash, the first line of its message, the author's
@@ -63,13 +63,13 @@ async def list_recent_commits(owner: str, repo: str, limit: int = 10) -> list[di
     limit: how many commits to return, 1 to 30 (default 10)
     """
     try:
-        return await github_client.list_recent_commits(owner, repo, limit)
+        return await github_client.get_commits(owner, repo, limit)
     except github_client.GitHubError as exc:
         raise ToolError(str(exc)) from exc
 
 
 @mcp.tool()
-async def list_branches(
+async def get_branches(
     owner: str, repo: str, limit: int = 30, search: str | None = None
 ) -> list[dict]:
     """List the branches of a public GitHub repository, in alphabetical order.
@@ -84,7 +84,7 @@ async def list_branches(
     search: only return branches whose name contains this text (optional)
     """
     try:
-        return await github_client.list_branches(owner, repo, limit, search)
+        return await github_client.get_branches(owner, repo, limit, search)
     except github_client.GitHubError as exc:
         raise ToolError(str(exc)) from exc
 

@@ -18,8 +18,8 @@ SECRET = "ghp_THIS_IS_A_FAKE_TOKEN_FOR_TESTS_123456"
 TOOLS = {
     "get_repo_summary": {"owner": "octo", "repo": "demo"},
     "list_issues": {"owner": "octo", "repo": "demo"},
-    "list_recent_commits": {"owner": "octo", "repo": "demo"},
-    "list_branches": {"owner": "octo", "repo": "demo"},
+    "get_commits": {"owner": "octo", "repo": "demo"},
+    "get_branches": {"owner": "octo", "repo": "demo"},
     "search_issues": {"owner": "octo", "repo": "demo", "query": "bug"},
     "get_issue_counts": {"owner": "octo", "repo": "demo"},
     "get_issue_details": {"owner": "octo", "repo": "demo", "number": 1},
@@ -134,7 +134,7 @@ def test_real_looking_names_are_still_accepted(monkeypatch, name):
 
 # ---- limits ----
 
-WITH_LIMIT = ["list_issues", "list_recent_commits", "list_branches", "search_issues",
+WITH_LIMIT = ["list_issues", "get_commits", "get_branches", "search_issues",
               "get_pull_requests", "get_repositories", "list_my_repos"]
 
 

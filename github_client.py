@@ -289,7 +289,7 @@ async def search_issues(
     }
 
 
-async def list_recent_commits(owner: str, repo: str, limit: int = 10) -> list[dict]:
+async def get_commits(owner: str, repo: str, limit: int = 10) -> list[dict]:
     _check_names(owner, repo)
     _check_limit(limit, MAX_COMMITS)
 
@@ -310,7 +310,7 @@ async def list_recent_commits(owner: str, repo: str, limit: int = 10) -> list[di
     ]
 
 
-async def list_branches(
+async def get_branches(
     owner: str, repo: str, limit: int = 30, search: str | None = None
 ) -> list[dict]:
     _check_names(owner, repo)

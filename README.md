@@ -18,8 +18,8 @@ question -> local model (Ollama) -> MCP server (Python) -> GitHub REST API
 |---|---|
 | `get_repo_summary(owner, repo)` | description, language, stars, forks, open issues and pull requests together, license, topics, last push |
 | `list_issues(owner, repo, state="open", limit=10)` | issues newest first with state, author, labels, comment count and dates (pull requests left out), `state` is open, closed or all, `limit` 1 to 30 |
-| `list_recent_commits(owner, repo, limit=10)` | latest commits with short hash, message, author and date, `limit` 1 to 30 |
-| `list_branches(owner, repo, limit=30, search=None)` | branches by name, `search` finds names containing some text, follows pages, `limit` 1 to 100 |
+| `get_commits(owner, repo, limit=10)` | latest commits with short hash, message, author and date, `limit` 1 to 30 |
+| `get_branches(owner, repo, limit=30, search=None)` | branches by name, `search` finds names containing some text, follows pages, `limit` 1 to 100 |
 | `search_issues(owner, repo, query, state="open", limit=10, sort="best_match")` | searches the issues of one repo, `state` is open, closed or all, `sort` is best_match, newest or updated |
 | `list_my_repos(limit=30, include_private=False)` | the repos owned by the token's account, needs a token |
 | `get_repositories(owner, limit=30, sort="updated")` | the public repos of any user or organization, `sort` is updated, created, pushed or name, follows pages, `limit` 1 to 100 |

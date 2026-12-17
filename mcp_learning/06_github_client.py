@@ -49,10 +49,10 @@ async def main():
         show("get_repo_summary(modelcontextprotocol, python-sdk)", result)
 
         result = await client.call_tool(
-            "list_recent_commits",
+            "get_commits",
             {"owner": "modelcontextprotocol", "repo": "python-sdk", "limit": 2},
         )
-        show("list_recent_commits(limit=2)", result)
+        show("get_commits(limit=2)", result)
 
         result = await client.call_tool(
             "get_repo_summary", {"owner": "octocat", "repo": "no-such-repo-xyz"}

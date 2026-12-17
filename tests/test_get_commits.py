@@ -24,7 +24,7 @@ def make_commit(number, **extra):
 def test_returns_clean_commit_fields(monkeypatch):
     use_fake_github(monkeypatch, reply_with([make_commit(1)]))
 
-    result = run(github_client.list_recent_commits("octo", "demo"))
+    result = run(github_client.get_commits("octo", "demo"))
 
     assert result == [
         {
@@ -41,7 +41,7 @@ def test_returns_clean_commit_fields(monkeypatch):
 def test_only_first_line_of_message_is_kept(monkeypatch):
     use_fake_github(monkeypatch, reply_with([make_commit(1)]))
 
-    result = run(github_client.list_recent_commits("octo", "demo"))
+    result = run(github_client.get_commits("octo", "demo"))
 
     assert "\n" not in result[0]["message"]
 
@@ -49,7 +49,7 @@ def test_only_first_line_of_message_is_kept(monkeypatch):
 def test_sha_is_shortened_to_seven_characters(monkeypatch):
     use_fake_github(monkeypatch, reply_with([make_commit(42)]))
 
-    result = run(github_client.list_recent_commits("octo", "demo"))
+    result = run(github_client.get_commits("octo", "demo"))
 
     assert len(result[0]["sha"]) == 7
 
@@ -58,7 +58,7 @@ def test_commit_without_github_account_has_no_login(monkeypatch):
     # happens when the commit email is not linked to any GitHub account
     use_fake_github(monkeypatch, reply_with([make_commit(1, author=None)]))
 
-    result = run(github_client.list_recent_commits("octo", "demo"))
+    result = run(github_client.get_commits("octo", "demo"))
 
     assert result[0]["author_login"] is None
     assert result[0]["author_name"] == "Max"
@@ -67,7 +67,7 @@ def test_commit_without_github_account_has_no_login(monkeypatch):
 def test_keeps_the_order_github_sends(monkeypatch):
     use_fake_github(monkeypatch, reply_with([make_commit(3), make_commit(2), make_commit(1)]))
 
-    result = run(github_client.list_recent_commits("octo", "demo"))
+    result = run(github_client.get_commits("octo", "demo"))
 
     assert [c["url"][-1] for c in result] == ["3", "2", "1"]
 
@@ -75,7 +75,7 @@ def test_keeps_the_order_github_sends(monkeypatch):
 def test_empty_list_gives_empty_result(monkeypatch):
     use_fake_github(monkeypatch, reply_with([]))
 
-    assert run(github_client.list_recent_commits("octo", "demo")) == []
+    assert run(github_client.get_commits("octo", "demo")) == []
 
 
 def test_sends_the_right_request(monkeypatch):
@@ -86,7 +86,7 @@ def test_sends_the_right_request(monkeypatch):
         return httpx.Response(200, json=[])
 
     use_fake_github(monkeypatch, handler)
-    run(github_client.list_recent_commits("octo", "demo", limit=7))
+    run(github_client.get_commits("octo", "demo", limit=7))
 
     request = seen[0]
     assert request.url.path == "/repos/octo/demo/commits"
@@ -101,14 +101,14 @@ def test_limit_out_of_range_is_rejected(monkeypatch, bad_limit):
     use_fake_github(monkeypatch, handler)
 
     with pytest.raises(github_client.GitHubError, match="between 1 and 30"):
-        run(github_client.list_recent_commits("octo", "demo", limit=bad_limit))
+        run(github_client.get_commits("octo", "demo", limit=bad_limit))
 
 
 def test_404_says_not_found(monkeypatch):
     use_fake_github(monkeypatch, lambda request: httpx.Response(404))
 
     with pytest.raises(github_client.GitHubError, match="octo/missing.*not found"):
-        run(github_client.list_recent_commits("octo", "missing"))
+        run(github_client.get_commits("octo", "missing"))
 
 
 def test_empty_repository_gets_a_clear_message(monkeypatch):
@@ -116,7 +116,7 @@ def test_empty_repository_gets_a_clear_message(monkeypatch):
     use_fake_github(monkeypatch, lambda request: httpx.Response(409))
 
     with pytest.raises(github_client.GitHubError, match="empty"):
-        run(github_client.list_recent_commits("octo", "demo"))
+        run(github_client.get_commits("octo", "demo"))
 
 
 def test_rate_limit_is_reported(monkeypatch):
@@ -126,7 +126,7 @@ def test_rate_limit_is_reported(monkeypatch):
     )
 
     with pytest.raises(github_client.GitHubError, match="rate limit"):
-        run(github_client.list_recent_commits("octo", "demo"))
+        run(github_client.get_commits("octo", "demo"))
 
 
 def test_network_failure_is_reported(monkeypatch):
@@ -136,4 +136,4 @@ def test_network_failure_is_reported(monkeypatch):
     use_fake_github(monkeypatch, handler)
 
     with pytest.raises(github_client.GitHubError, match="Could not reach GitHub"):
-        run(github_client.list_recent_commits("octo", "demo"))
+        run(github_client.get_commits("octo", "demo"))

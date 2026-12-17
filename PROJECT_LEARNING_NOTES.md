@@ -498,8 +498,26 @@ Learned:
 
 Commands: none, it is a text file.
 
+## Session 30: testing the setup on Linux
+
+The README had Linux commands that I had never run. Docker is installed here, so I started a clean `ubuntu:24.04` container (Python 3.12) and followed the README from `git clone`, with only git and python3 installed.
+
+What worked: the clone, venv and pip install, all 182 tests, the MCP client against `server.py` with the real GitHub API, and `chat.py` answering a question with the real model. Ollama was not installed in the container. I forwarded `localhost:11434` in the container to the Ollama on my Windows PC with a small Python script.
+
+Two problems showed up:
+- On a fresh Ubuntu, `python3 -m venv .venv` stops with "ensurepip is not available" until `python3-venv` is installed. The README now has that step.
+- With Ollama stopped, `chat.py` printed a long traceback and never the message "Can't reach Ollama". The handler at the bottom of the file caught `httpx.ConnectError`, but the MCP client wraps errors raised inside it in an exception group, so it never matched. It was dead code on every system, including Windows. In Session 26 I only checked that the message text existed in the code, not that the program could print it, so the README row for it described something that never happened.
+
+The fix: I wrote 4 tests first (they failed), then `ask_ollama` started turning the connection error into the same `OllamaError` as the other failures, and I deleted the dead handler. One-shot mode prints the message and exits with 1, interactive mode prints it and keeps asking. I checked it on Windows (closed port) and on Linux (no Ollama). 186 tests pass.
+
+Learned:
+- Check that a message can actually be reached, not only that it exists in the code. The only way I found this was to run the failing case.
+- Errors raised inside `async with` blocks of the MCP client can come out wrapped in an exception group, so `except SomeError` outside the block may not match. Handling it where the error starts is safer.
+- My first try to give the container the fixed file used a bind mount that arrived as an empty directory, so that run tested the old code. Reading the start of the output showed it, and sending the file through the script worked.
+- I tested in a Linux container, not on a real Linux or macOS computer, so the README says exactly that. macOS is still untested.
+
+Commands: `docker run --rm -i ubuntu:24.04 bash -s < script.sh`, `python3 -m venv .venv`, `source .venv/bin/activate`
+
 ## Next
 
-Nothing is planned that the briefs ask for, the project is complete. Small things that would still help:
-- run the setup on a real Linux or macOS machine and update the README note with the result
-- delete the old local branch `backup-before-rewrite`
+Nothing is planned that the briefs ask for, the project is complete. One small thing would still help: run the setup on a real Mac, and update the README note with the result.

@@ -554,6 +554,38 @@ Learned:
 
 Commands: `python -m pytest -q`, `curl -s -D - https://api.github.com/users/<name>/repos?per_page=2`
 
+## Session 32: get_issue_counts
+
+The brief says pull requests must not be counted as issues. I measured first how big the problem is on `modelcontextprotocol/python-sdk`:
+
+| What | Number |
+|---|---|
+| `open_issues_count` in the repo endpoint | 195 |
+| search `is:issue state:open` | 132 |
+| search `is:pr state:open` | 63 |
+
+132 + 63 = 195, so the repo endpoint mixes issues and pull requests. That number is not an issue count.
+
+**`get_issue_counts(owner, repo)`** returns `repository`, `issues_enabled`, `open`, `closed` and `total`.
+- First `GET /repos/{owner}/{repo}`: gives a clear "Repository 'x/y' was not found." and tells if issues are turned off (then the counts are 0 and no search is made).
+- Then two searches, `repo:o/r is:issue state:open` and `state:closed`, with `per_page=1`, because only `total_count` is needed. `is:issue` is what keeps pull requests out.
+- If GitHub says `incomplete_results` (the search timed out), the tool gives an error and not a number that may be too low.
+- Owner and repo are checked against a plain-name pattern before they go into the search text, same as `search_issues`.
+
+I wrote 22 tests first and watched them fail, then made them pass. I broke the new code in 13 ways (no `is:issue`, `is:pr` instead, using the repo's own count, search not limited to the repo, wrong state, no validation and so on) and a test failed every time. With the live server the tool returned 132 open and 1380 closed, the same as curl. The local model called it for "How many open issues does modelcontextprotocol/python-sdk have?" twice and answered 132 both times.
+
+**A mistake of mine from earlier:** `get_repo_summary` returned the mixed number as `open_issues`, so a model could answer 195 when asked for issues. No test looked at that field, which is why nobody noticed. I added a test first, then renamed the field to `open_issues_and_prs`, and the tool description now says it is not the issue count and points to `get_issue_counts`. Asked to summarize the repo and give the open issues, the model now called both tools and used the right number.
+
+The README had a wrong limit: GitHub search allows 30 requests a minute with a token and only 10 without. `get_issue_counts` uses two searches per call, so without a token it can be called about 5 times a minute.
+
+Learned:
+- Measure a trap before writing code for it. 195 against 132 made the fix concrete.
+- A field that looks like the answer to a question (`open_issues`) will be used as the answer. Naming matters as much as the value.
+- A field no test looks at can be wrong for weeks. After finding one, add the test first.
+- The 3B model still garbles numbers when it rewrites them (it said 251,086 stars for about 25,176), so tool output is right and the wording needs checking.
+
+Commands: `curl -s "https://api.github.com/search/issues?q=repo:o/r+is:issue+state:open&per_page=1"`, `python -m pytest -q`
+
 ## Next
 
-Phase 4, next tool: `get_issue_counts(owner, repo)`. It has to count real issues and leave pull requests out, because GitHub's issue endpoints return both. After it: `get_issue_details`, `get_pull_requests` and `get_file_content`. Later, maybe give `list_open_issues` a `state` option so it matches the brief's `list_issues`.
+Phase 4, next tool: `get_issue_details(owner, repo, number)`: one issue with its body, labels, assignees, state and comment count. It has to refuse a pull request number or say clearly that it is one, because `/issues/{number}` also answers for pull requests. After it: `get_pull_requests` and `get_file_content`. Later, maybe give `list_open_issues` a `state` option so it matches the brief's `list_issues`.

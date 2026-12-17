@@ -107,7 +107,7 @@ def test_original_arguments_are_not_changed():
 class FakeMCP:
     # stands in for the MCP client, remembers every call it gets
     def __init__(self, texts=None, is_error=False):
-        self.texts = texts or ["tool result"]
+        self.texts = ["tool result"] if texts is None else texts
         self.is_error = is_error
         self.calls = []
 
@@ -229,6 +229,26 @@ def test_text_blocks_of_a_result_are_joined_with_new_lines():
     _, requests, _, _ = run_answer(replies, mcp=mcp)
 
     assert requests[1]["messages"][-1]["content"] == "first\nsecond\nthird"
+
+
+def test_empty_tool_result_is_sent_as_an_explicit_message():
+    # an empty result gave the small model room to invent items, so it must be told clearly
+    replies = [tool_reply(("get_repo_summary", {"owner": "o", "repo": "r"})), text_reply("none found")]
+    mcp = FakeMCP(texts=[])
+
+    result, requests, _, _ = run_answer(replies, mcp=mcp)
+
+    assert requests[1]["messages"][-1]["content"] == chat.EMPTY_RESULT_TEXT
+    assert "no results" in chat.EMPTY_RESULT_TEXT.lower()
+    assert result == "none found"
+
+
+def test_a_result_with_text_is_not_replaced_by_the_empty_message():
+    replies = [tool_reply(("get_repo_summary", {"owner": "o", "repo": "r"})), text_reply("ok")]
+
+    _, requests, _, _ = run_answer(replies, mcp=FakeMCP(texts=["real text"]))
+
+    assert requests[1]["messages"][-1]["content"] == "real text"
 
 
 def test_unknown_tool_does_not_crash_and_its_error_goes_back():

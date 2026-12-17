@@ -8,6 +8,8 @@ from mcp import Client, StdioServerParameters
 OLLAMA_URL = "http://localhost:11434/api/chat"
 MODEL = "llama3.2:3b"
 MAX_ROUNDS = 5  # stop if the model keeps calling tools forever
+# an empty list comes back as no text at all, and the small model then tends to invent items
+EMPTY_RESULT_TEXT = "No results. The tool worked and the list is empty. Tell the user nothing was found, do not make up items."
 
 HERE = Path(__file__).parent
 SYSTEM_PROMPT = (
@@ -96,7 +98,7 @@ async def answer(question, http, client, tools, history):
             args = clean_args(call["function"]["arguments"], schemas.get(name, {}))
             print(f"  [tool] {name}({args})")
             result = await client.call_tool(name, args)
-            text = "\n".join(block.text for block in result.content)
+            text = "\n".join(block.text for block in result.content) or EMPTY_RESULT_TEXT
             history.append({"role": "tool", "tool_name": name, "content": text})
 
     return "I called too many tools without getting an answer."

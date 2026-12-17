@@ -132,6 +132,7 @@ The tests use fake GitHub responses, so they don't need internet or a token.
 ## Limits
 
 - `llama3.2:3b` is small. It usually picks the right tool, but it sometimes adds made-up arguments (`chat.py` filters those out), forgets optional ones, and its wording can be off, so check numbers that matter. `chat.py` has a line in its prompt telling it to use `sort=newest` for "latest" questions, because without it the model ignored that option.
+- Sometimes the model writes a tool call as plain text instead of making it, often with a tool name it invented (for example `list_pull_requests`). It happened in about half of my runs of "List the open pull requests in ...", and much less with other wording like "Are there any open pull requests in ...?". Asking again or rewording works. An extra sentence in the prompt did not help.
 - Issue and branch lookups read at most 5 pages of 100 items. If nothing matches in that range, the result is empty, even if a match exists further on.
 - GitHub's search is limited to 30 requests a minute with a token and 10 without. `search_issues` uses one search per call and `get_issue_counts` uses two.
 - First answer after starting Ollama is slow (about a minute) while the model loads into RAM.

@@ -14,6 +14,7 @@ MAX_COMMITS = 30
 MAX_BRANCHES = 100
 MAX_SEARCH_RESULTS = 30
 MAX_REPOS = 100
+MAX_BODY_CHARS = 2000  # longer issue texts are cut, a small model can't use more
 
 # what each sort name adds to the request (best match is GitHub's default)
 SEARCH_SORTS = {
@@ -41,6 +42,14 @@ class GitHubError(Exception):
     pass
 
 
+class GitHubNotFound(GitHubError):
+    pass
+
+
+class GitHubGone(GitHubError):
+    pass
+
+
 def _headers() -> dict[str, str]:
     headers = {
         "Accept": "application/vnd.github+json",
@@ -65,10 +74,12 @@ async def _get_json(path: str, owner: str = "", repo: str = "", params: dict | N
         raise GitHubError("GitHub rejected the token (401). Check GITHUB_TOKEN in .env.")
     if response.status_code == 404:
         if not owner:
-            raise GitHubError("GitHub could not find that (404).")
+            raise GitHubNotFound("GitHub could not find that (404).")
         if not repo:
-            raise GitHubError(f"User or organization '{owner}' was not found.")
-        raise GitHubError(f"Repository '{owner}/{repo}' was not found.")
+            raise GitHubNotFound(f"User or organization '{owner}' was not found.")
+        raise GitHubNotFound(f"Repository '{owner}/{repo}' was not found.")
+    if response.status_code == 410:
+        raise GitHubGone("That item no longer exists (410), it was deleted or moved.")
     if response.status_code in (403, 429):
         remaining = response.headers.get("x-ratelimit-remaining")
         if remaining == "0" or response.status_code == 429:
@@ -347,4 +358,48 @@ async def get_issue_counts(owner: str, repo: str) -> dict:
         "open": open_count,
         "closed": closed_count,
         "total": open_count + closed_count,
+    }
+
+
+async def get_issue_details(owner: str, repo: str, number: int) -> dict:
+    if not (isinstance(owner, str) and isinstance(repo, str) and NAME_RE.match(owner) and NAME_RE.match(repo)):
+        raise GitHubError("owner and repo must be plain names (letters, numbers, - _ .).")
+    # bool is a kind of int in Python, True would otherwise pass as issue number 1
+    if not isinstance(number, int) or isinstance(number, bool) or number < 1:
+        raise GitHubError("number must be a whole number of 1 or more.")
+
+    try:
+        issue = await _get_json(f"/repos/{owner}/{repo}/issues/{number}", owner, repo)
+    except GitHubNotFound:
+        # GitHub answers 404 for a missing issue and for a missing repo, look which one it is
+        await _get_json(f"/repos/{owner}/{repo}", owner, repo)
+        raise GitHubError(f"Issue #{number} was not found in {owner}/{repo}.") from None
+    except GitHubGone:
+        raise GitHubError(f"Issue #{number} in {owner}/{repo} was deleted or moved.") from None
+
+    # this endpoint also answers for pull requests, they have a pull_request key
+    if "pull_request" in issue:
+        raise GitHubError(f"#{number} in {owner}/{repo} is a pull request, not an issue.")
+
+    body = issue.get("body")
+    truncated = body is not None and len(body) > MAX_BODY_CHARS
+    if truncated:
+        body = body[:MAX_BODY_CHARS]
+
+    return {
+        "number": issue["number"],
+        "title": issue["title"],
+        "state": issue["state"],
+        "state_reason": issue.get("state_reason"),
+        "url": issue["html_url"],
+        "author": (issue.get("user") or {}).get("login"),
+        "labels": [label["name"] for label in issue.get("labels", [])],
+        "assignees": [person["login"] for person in issue.get("assignees", [])],
+        "milestone": (issue.get("milestone") or {}).get("title"),
+        "comments": issue["comments"],
+        "created_at": issue["created_at"],
+        "updated_at": issue["updated_at"],
+        "closed_at": issue.get("closed_at"),
+        "body": body,
+        "body_truncated": truncated,
     }

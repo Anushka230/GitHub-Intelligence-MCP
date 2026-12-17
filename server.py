@@ -172,5 +172,23 @@ async def get_issue_counts(owner: str, repo: str) -> dict:
         raise ToolError(str(exc)) from exc
 
 
+@mcp.tool()
+async def get_issue_details(owner: str, repo: str, number: int) -> dict:
+    """Get the full details of ONE issue by its number: title, state, author,
+    labels, assignees, milestone, number of comments, dates and the text
+    (long text is cut, body_truncated says so).
+
+    A pull request number is refused with a message, it is not an issue.
+
+    owner: account that owns the repo, e.g. "modelcontextprotocol"
+    repo: repository name, e.g. "python-sdk"
+    number: the issue number, e.g. 4131
+    """
+    try:
+        return await github_client.get_issue_details(owner, repo, number)
+    except github_client.GitHubError as exc:
+        raise ToolError(str(exc)) from exc
+
+
 if __name__ == "__main__":
     mcp.run()

@@ -24,6 +24,7 @@ question -> local model (Ollama) -> MCP server (Python) -> GitHub REST API
 | `list_my_repos(limit=30, include_private=False)` | the repos owned by the token's account, needs a token |
 | `get_repositories(owner, limit=30, sort="updated")` | the public repos of any user or organization, `sort` is updated, created, pushed or name, follows pages, `limit` 1 to 100 |
 | `get_issue_counts(owner, repo)` | how many issues are open and closed, pull requests are not counted |
+| `get_issue_details(owner, repo, number)` | one issue: state, author, labels, assignees, milestone, comment count, dates and the text (cut at 2000 characters), pull request numbers are refused |
 | `hello(name)` | just checks that the server is running |
 
 All tools only read data. Errors (repo not found, rate limit, no connection, bad input) come back as a readable message instead of a crash.
@@ -149,6 +150,9 @@ The tests use fake GitHub responses, so they don't need internet or a token.
 | `GitHub rate limit reached` | 60 requests an hour without a token. Wait, or add a token for 5000 an hour. |
 | `GitHub refused the request (403)` | The token has no access to that repository. Check the token's repository access and permissions. |
 | `Repository '...' was not found` | The name is misspelled, or the repo is private and the token cannot see it. |
+| `Issue #N was not found in owner/repo` | There is no issue with that number. If the repo itself were missing the message would say so. |
+| `Issue #N in owner/repo was deleted or moved` | GitHub answered 410 Gone, the issue was deleted or transferred to another repo. |
+| `#N in owner/repo is a pull request, not an issue` | That number belongs to a pull request. |
 | `GitHub rejected the request (422)` | The search text is not valid for GitHub, or the repository does not exist. |
 
 After you edit `.env`, start `chat.py` again, the token is read when the program starts.

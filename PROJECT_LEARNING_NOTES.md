@@ -639,6 +639,39 @@ Learned:
 
 Commands: `curl -s "https://api.github.com/repos/<owner>/<repo>/pulls?state=all&per_page=40"`, `python -m pytest -q`
 
+## Session 35: get_file_content
+
+Phase 4, tool 5, the last new one. **`get_file_content(owner, repo, path="", ref=None)`** reads a text file, or lists a folder, through `GET /repos/{owner}/{repo}/contents/{path}?ref=...`.
+
+The same URL answers differently depending on what the path is, so the tool handles each case:
+- **File:** GitHub sends the content base64 encoded, with line breaks inside. The tool decodes it, shows at most 6000 characters and says `truncated` if it cut. `size` is the real size in bytes.
+- **Folder:** a list of entries (name, `file` or `directory`, size), at most 100, with the real `entry_count`. An empty `path` lists the top folder of the repo.
+- **Binary file** (a null byte in it) or text that is not UTF-8: refused with a clear message instead of garbage. I checked it with a real PNG from CPython.
+- **Over 1 MB:** GitHub sends no content for those, so the tool refuses by the size before decoding.
+- **Symlink, submodule, or a kind it does not know:** a clear message.
+- **`ref`:** a branch, tag or commit. Reading `pyproject.toml` at `v1.0.0` gave the old 1,716 byte file, the current one is 13,178 bytes.
+
+**The path goes into a URL, so it is checked:** no `..`, `.` or empty parts (`//`), no backslash or control characters, at most 500 characters, and slashes at both ends are ignored. Special characters like a space, `#` and `?` are percent-encoded, so `my file#1.md` is a file name and not a URL fragment. `ref` can only have letters, numbers and `. _ - /`, no `..`, at most 200 characters.
+
+**Missing things:** a missing repo, a missing path and a missing branch are all the same plain 404, and my error layer would have said "Repository was not found" for all three, which is wrong when only the path is bad. So after a 404 the tool looks the repo up: if it is gone it says so, otherwise it says "Path 'x' was not found in o/r" and, if a ref was given, that the branch, tag or commit name may also be wrong. Same idea as `get_issue_details`.
+
+I wrote 61 tests first and watched them fail (386 pass now). Then I broke the code in 33 ways. **Three were missed**, which showed my tests were too loose:
+- the size: with plain ASCII text characters and bytes are the same number, so replacing the byte size by the character count passed. I added a test with `é`, two bytes each.
+- symlink and submodule: deleting the special cases still produced a generic message containing the word "symlink", and my test only matched the word. Now the tests check the exact message with the link target.
+After tightening them all 33 breaks were caught.
+
+Live through a real client: 14 cases (small and long file, top folder, sub folder, `.github/workflows`, an old tag, a real binary file, missing path, missing branch, missing repo, `..`, a bad ref, my LICENSE, and `.env`, which GitHub says does not exist in my repo, so the token file is not committed). With the local model: it listed the `docs` folder correctly, found the copyright holder in my LICENSE, and read the build backend and name from `pyproject.toml` at a tag.
+
+My own test had a bug as well: the helper `file_payload(content=...)` clashed with an override `content=""`, so one test failed with a `TypeError` that had nothing to do with the code. I changed how that payload is built.
+
+Learned:
+- One endpoint can return a list or an object, so check the shape before using it.
+- Anything that goes into a URL must be checked and encoded, even if it comes from a trusted model.
+- A missed break is a gap in the tests, not a result to explain away. Matching a single word in an error message is too weak.
+- This tool can read the text of files in private repos if the token can see them, same as the other tools can read private repo data when asked by name. The README now says it and tells to give the token only access I am fine with.
+
+Commands: `curl -s "https://api.github.com/repos/<o>/<r>/contents/<path>?ref=<ref>"`, `python -m pytest -q`
+
 ## Next
 
-Phase 4, last new tool: `get_file_content(owner, repo, path, ref=None)`. It has to handle files that are base64 encoded, directories (the same endpoint lists them), files that are too large, binary files and missing paths, and cut long text like the issue body. After it, check the whole Phase 4 list against the brief once more, and maybe give `list_open_issues` a `state` option so it matches the brief's `list_issues`.
+All nine tools of the Phase 4 brief now exist. Review the list against the brief once more. The one gap I know of: the brief's `list_issues` is my `list_open_issues`, which only shows open issues. Give it a `state` option (open, closed, all) with tests, like `get_pull_requests` has. Then update the README and check the whole server end to end with the local model.

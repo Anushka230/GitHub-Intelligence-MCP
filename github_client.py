@@ -109,8 +109,15 @@ async def _get_json(path: str, owner: str = "", repo: str = "", params: dict | N
     return response.json()
 
 
-async def list_open_issues(owner: str, repo: str, limit: int = 10) -> list[dict]:
-    if not 1 <= limit <= MAX_ISSUES:
+async def list_issues(owner: str, repo: str, state: str = "open", limit: int = 10) -> list[dict]:
+    if not (isinstance(owner, str) and isinstance(repo, str) and NAME_RE.match(owner) and NAME_RE.match(repo)):
+        raise GitHubError("owner and repo must be plain names (letters, numbers, - _ .).")
+    # GitHub answers 200 and ignores a state it does not know, so check it here
+    state_key = state.strip().lower() if isinstance(state, str) else ""
+    if state_key not in ("open", "closed", "all"):
+        raise GitHubError("state must be open, closed or all.")
+    # bool is a kind of int in Python, True would otherwise pass as a limit of 1
+    if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= MAX_ISSUES:
         raise GitHubError(f"limit must be between 1 and {MAX_ISSUES}.")
 
     # the issues endpoint also returns pull requests, so keep fetching pages
@@ -121,7 +128,7 @@ async def list_open_issues(owner: str, repo: str, limit: int = 10) -> list[dict]
             f"/repos/{owner}/{repo}/issues",
             owner,
             repo,
-            params={"state": "open", "per_page": PER_PAGE, "page": page},
+            params={"state": state_key, "per_page": PER_PAGE, "page": page},
         )
         issues.extend(item for item in items if "pull_request" not in item)
         if len(issues) >= limit or len(items) < PER_PAGE:
@@ -131,12 +138,14 @@ async def list_open_issues(owner: str, repo: str, limit: int = 10) -> list[dict]
         {
             "number": issue["number"],
             "title": issue["title"],
+            "state": issue["state"],
             "url": issue["html_url"],
             "author": (issue.get("user") or {}).get("login"),
             "labels": [label["name"] for label in issue.get("labels", [])],
             "comments": issue["comments"],
             "created_at": issue["created_at"],
             "updated_at": issue["updated_at"],
+            "closed_at": issue.get("closed_at"),
         }
         for issue in issues[:limit]
     ]

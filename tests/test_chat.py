@@ -288,10 +288,21 @@ def test_history_carries_over_to_the_next_question():
     assert sent == [chat.SYSTEM_PROMPT, "first?", "first answer", "second?"]
 
 
-def test_system_prompt_mentions_the_newest_rule():
-    # this sentence is what makes the small model use sort=newest
-    assert "newest" in chat.SYSTEM_PROMPT
-    assert "search_issues" in chat.SYSTEM_PROMPT
+def test_system_prompt_sends_plain_newest_questions_to_list_issues():
+    # list_issues is already newest first, search_issues needs search words,
+    # without this rule the small model called search_issues with an empty text
+    assert "call list_issues" in chat.SYSTEM_PROMPT
+    assert "newest first" in chat.SYSTEM_PROMPT
+
+
+def test_system_prompt_keeps_search_issues_for_questions_with_words():
+    # this wording is what makes the small model use sort=newest on searches
+    assert "search_issues only when the user gives words to search for" in chat.SYSTEM_PROMPT
+    assert "set sort to newest" in chat.SYSTEM_PROMPT
+
+
+def test_system_prompt_no_longer_sends_every_newest_question_to_search_issues():
+    assert "asks for the newest or latest issues, call search_issues" not in chat.SYSTEM_PROMPT
 
 
 # ---- Ollama errors ----

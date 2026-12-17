@@ -16,8 +16,9 @@ SYSTEM_PROMPT = (
     "You answer questions about GitHub repositories. "
     "Use the tools to get real data, never guess numbers. "
     "If a tool returns an error, tell the user what went wrong. "
-    "When the user asks for the newest or latest issues, call search_issues "
-    "with sort set to newest."
+    "To list issues, call list_issues, it already shows the newest first. "
+    "Use search_issues only when the user gives words to search for, "
+    "and then set sort to newest if they want the newest matches."
 )
 
 

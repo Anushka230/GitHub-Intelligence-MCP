@@ -17,7 +17,7 @@ question -> local model (Ollama) -> MCP server (Python) -> GitHub REST API
 | Tool | What it does |
 |---|---|
 | `get_repo_summary(owner, repo)` | description, language, stars, forks, open issues and pull requests together, license, topics, last push |
-| `list_open_issues(owner, repo, limit=10)` | open issues (pull requests left out), newest first, `limit` 1 to 30 |
+| `list_issues(owner, repo, state="open", limit=10)` | issues newest first with state, author, labels, comment count and dates (pull requests left out), `state` is open, closed or all, `limit` 1 to 30 |
 | `list_recent_commits(owner, repo, limit=10)` | latest commits with short hash, message, author and date, `limit` 1 to 30 |
 | `list_branches(owner, repo, limit=30, search=None)` | branches by name, `search` finds names containing some text, follows pages, `limit` 1 to 100 |
 | `search_issues(owner, repo, query, state="open", limit=10, sort="best_match")` | searches the issues of one repo, `state` is open, closed or all, `sort` is best_match, newest or updated |
@@ -102,6 +102,7 @@ python chat.py "How many stars does modelcontextprotocol/python-sdk have?"
 
 Things that worked for me:
 - "What were the last 3 commits in Anushka230/GitHub-Intelligence-MCP?"
+- "Show me the 3 newest closed issues in modelcontextprotocol/python-sdk."
 - "Is there a branch with startup-cost in its name in modelcontextprotocol/python-sdk?"
 - "How many open issues in modelcontextprotocol/python-sdk mention timeout? Show me the newest two."
 - "List my 5 most recently updated repositories." (needs a token)
@@ -132,7 +133,7 @@ The tests use fake GitHub responses, so they don't need internet or a token.
 
 ## Limits
 
-- `llama3.2:3b` is small. It usually picks the right tool, but it sometimes adds made-up arguments (`chat.py` filters those out), forgets optional ones, and its wording can be off, so check numbers that matter. `chat.py` has a line in its prompt telling it to use `sort=newest` for "latest" questions, because without it the model ignored that option.
+- `llama3.2:3b` is small. It usually picks the right tool, but it sometimes adds made-up arguments (`chat.py` filters those out), forgets optional ones, and its wording can be off, so check numbers that matter. `chat.py` has a line in its prompt that sends plain "latest issues" questions to `list_issues` and searches with words to `search_issues` with `sort=newest`. Without it the model called `search_issues` with an empty text, got an error and then invented an answer.
 - Sometimes the model writes a tool call as plain text instead of making it, often with a tool name it invented (for example `list_pull_requests`). It happened in about half of my runs of "List the open pull requests in ...", and much less with other wording like "Are there any open pull requests in ...?". Asking again or rewording works. An extra sentence in the prompt did not help.
 - Issue and branch lookups read at most 5 pages of 100 items. If nothing matches in that range, the result is empty, even if a match exists further on.
 - GitHub's search is limited to 30 requests a minute with a token and 10 without. `search_issues` uses one search per call and `get_issue_counts` uses two.

@@ -32,16 +32,21 @@ async def get_repo_summary(owner: str, repo: str) -> dict:
 
 
 @mcp.tool()
-async def list_open_issues(owner: str, repo: str, limit: int = 10) -> list[dict]:
-    """List open issues of a public GitHub repository (pull requests are
-    not included), newest first.
+async def list_issues(owner: str, repo: str, state: str = "open", limit: int = 10) -> list[dict]:
+    """List the issues of a GitHub repository, newest first (pull requests are
+    not included). Each issue has its number, title, state, author, labels,
+    comment count and dates.
+
+    To count issues use get_issue_counts, to find issues by words use
+    search_issues, to read one issue use get_issue_details.
 
     owner: account that owns the repo, e.g. "python"
     repo: repository name, e.g. "cpython"
+    state: open (default), closed or all
     limit: how many issues to return, 1 to 30 (default 10)
     """
     try:
-        return await github_client.list_open_issues(owner, repo, limit)
+        return await github_client.list_issues(owner, repo, state, limit)
     except github_client.GitHubError as exc:
         raise ToolError(str(exc)) from exc
 

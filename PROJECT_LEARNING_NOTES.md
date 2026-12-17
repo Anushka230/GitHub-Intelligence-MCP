@@ -672,6 +672,33 @@ Learned:
 
 Commands: `curl -s "https://api.github.com/repos/<o>/<r>/contents/<path>?ref=<ref>"`, `python -m pytest -q`
 
+## Session 36: list_issues with a state option
+
+The brief's `list_issues` was my `list_open_issues`, which only showed open issues. I added a `state` option (open, closed or all).
+
+**The rename.** A tool called `list_open_issues` that accepts `state="closed"` would contradict its own name, and the model reads names. I looked at where the name was used: only the client function, the server tool, one test file and one README row. So I renamed it to `list_issues`, which is also the brief's name, and moved the test file with `git mv`. Keeping both names would have given the small model two tools to confuse. (The older sessions in these notes still say `list_open_issues`, that is what it was called then.)
+
+What changed in the tool:
+- `state` is open (default), closed or all, capitals and spaces allowed. GitHub answers 200 and ignores a state it does not know, so the tool checks it itself.
+- Each issue now has its `state`, and `closed_at`. Without `closed_at` the model said "closed on 2026-12-15" using `updated_at`, which is a guess that can be wrong.
+- Pull requests are still left out and the paging loop is unchanged.
+- It did not check `owner` and `repo` before putting them into the URL, the newer tools do. Now it does. `limit` must be a real whole number (`True` is refused).
+
+I wrote 25 tests first (they failed), then made them pass. I broke the code in 14 ways (state ignored, not checked, not normalised, `merged` accepted, pull requests included, state field dropped, names not checked, bool limit, one page only and so on) and a test failed every time. My script stopped once because a search pattern matched two functions, and the `finally` block restored the file.
+
+**A problem I found in my own earlier work.** When I asked the local model "What are the latest 3 open issues in modelcontextprotocol/python-sdk?", it called `search_issues` with an empty search text. That failed, and then it made things up: fake issue links from 2023 in one run, and "there are currently no open issues" in another, which is false. The cause was the sentence I added to the system prompt in Session 17: "When the user asks for the newest or latest issues, call search_issues with sort set to newest." That was fine for the question I tested then (it had a search word), but `search_issues` needs search words and `list_issues` is already newest first.
+
+I tested a new sentence before adopting it, on 3 questions, 2 runs each: "To list issues, call list_issues, it already shows the newest first. Use search_issues only when the user gives words to search for, and then set sort to newest if they want the newest matches." Result: 6 of 6 correct (both plain questions used `list_issues`, the question with the word "timeout" used `search_issues` with `sort=newest`). With the old sentence both plain questions failed. I wrote the tests for the new wording first and saw them fail, then changed the prompt. The real `chat.py` then answered the two failing questions correctly, with the real issue numbers.
+
+Learned:
+- A prompt rule is code that can go stale. When the tools change (a new `list_issues`, a tool that needs a query), the rules about which tool to use have to be rechecked with the model.
+- Test the model on questions in different shapes, with and without the keyword. My first test had a keyword and hid the problem for several sessions.
+- When a tool returns an error, the small model may invent an answer. The prompt tells it not to, and it does not always listen.
+- If a field is missing, the model fills it in. Return `closed_at` and it does not need to guess.
+- A name is part of the interface. Renaming is cheap when you know every place the name is used.
+
+Commands: `git mv`, `python -m pytest -q`, `python chat.py "..."`
+
 ## Next
 
-All nine tools of the Phase 4 brief now exist. Review the list against the brief once more. The one gap I know of: the brief's `list_issues` is my `list_open_issues`, which only shows open issues. Give it a `state` option (open, closed, all) with tests, like `get_pull_requests` has. Then update the README and check the whole server end to end with the local model.
+All nine tools of the Phase 4 brief exist now. Last step: check the whole list against the brief one more time (arguments, output, pagination, authentication errors, rate limits, missing repositories and issues, token security, input validation, no pull requests in issue counts, read-only), and run the final questions end to end with the local model. Then update the README tools table if anything is missing, and close Phase 4.

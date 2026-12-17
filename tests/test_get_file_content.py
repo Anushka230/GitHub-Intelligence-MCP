@@ -299,7 +299,7 @@ def test_unsafe_paths_are_rejected_without_calling_github(monkeypatch, bad_path)
         run(github_client.get_file_content("octo", "demo", bad_path))
 
 
-@pytest.mark.parametrize("bad_ref", ["a b", "x..y", "a;b", "a?b", "$(whoami)", "x" * 201, 5])
+@pytest.mark.parametrize("bad_ref", ["a b", "x..y", "a;b", "a?b", "$(whoami)", "x" * 201, 5, "main\n", "\nmain", "ma\tin"])
 def test_unsafe_refs_are_rejected_without_calling_github(monkeypatch, bad_ref):
     forbid_network(monkeypatch)
 

@@ -33,6 +33,8 @@ All tools only read data. Errors (repo not found, rate limit, no connection, bad
 
 Two things are checked on purpose:
 - `search_issues` always searches the repo you named. Filters like `repo:`, `org:`, `user:` or `is:` inside the search text are refused, so a search can't be pointed somewhere else.
+- Every tool checks its inputs before it sends anything: owner and repo must be plain names (`..` and `.` are refused, because they would change the address that is requested), limits must be real whole numbers in range, and `state`, `sort`, `path` and `ref` are checked too. `tests/test_all_tools.py` runs the same checks, the error cases and the token checks against every tool.
+- The token is only sent in the `Authorization` header to `api.github.com`, redirects are not followed, no tool writes anything, and error messages never contain the token.
 - `list_my_repos` leaves private repos out unless `include_private` is a real `true`. Text like `"yes"` is refused.
 
 ## Setup

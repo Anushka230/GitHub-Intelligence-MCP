@@ -22,6 +22,7 @@ MAX_FILE_BYTES = 1_000_000  # GitHub sends no content for bigger files
 MAX_DIR_ENTRIES = 100
 MAX_PATH_CHARS = 500
 MAX_REF_CHARS = 200
+MAX_NAME_CHARS = 100
 MAX_BODY_CHARS = 2000  # longer issue texts are cut, a small model can't use more
 
 # what each sort name adds to the request (best match is GitHub's default)
@@ -58,6 +59,34 @@ class GitHubNotFound(GitHubError):
 
 class GitHubGone(GitHubError):
     pass
+
+
+def _is_plain_name(value) -> bool:
+    # fullmatch, because "$" in a pattern also matches before a final newline.
+    # "." and ".." are refused because the http library folds them into the path
+    # (/repos/../user/issues would become /user/issues).
+    return (
+        isinstance(value, str)
+        and len(value) <= MAX_NAME_CHARS
+        and NAME_RE.fullmatch(value) is not None
+        and value not in (".", "..")
+    )
+
+
+def _check_names(owner, repo) -> None:
+    if not (_is_plain_name(owner) and _is_plain_name(repo)):
+        raise GitHubError("owner and repo must be plain names (letters, numbers, - _ .).")
+
+
+def _check_owner(owner) -> None:
+    if not _is_plain_name(owner):
+        raise GitHubError("owner must be a plain name (letters, numbers, - _ .).")
+
+
+def _check_limit(limit, maximum: int) -> None:
+    # bool is a kind of int in Python, True would otherwise pass as a limit of 1
+    if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= maximum:
+        raise GitHubError(f"limit must be between 1 and {maximum}.")
 
 
 def _headers() -> dict[str, str]:
@@ -110,15 +139,12 @@ async def _get_json(path: str, owner: str = "", repo: str = "", params: dict | N
 
 
 async def list_issues(owner: str, repo: str, state: str = "open", limit: int = 10) -> list[dict]:
-    if not (isinstance(owner, str) and isinstance(repo, str) and NAME_RE.match(owner) and NAME_RE.match(repo)):
-        raise GitHubError("owner and repo must be plain names (letters, numbers, - _ .).")
+    _check_names(owner, repo)
     # GitHub answers 200 and ignores a state it does not know, so check it here
     state_key = state.strip().lower() if isinstance(state, str) else ""
     if state_key not in ("open", "closed", "all"):
         raise GitHubError("state must be open, closed or all.")
-    # bool is a kind of int in Python, True would otherwise pass as a limit of 1
-    if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= MAX_ISSUES:
-        raise GitHubError(f"limit must be between 1 and {MAX_ISSUES}.")
+    _check_limit(limit, MAX_ISSUES)
 
     # the issues endpoint also returns pull requests, so keep fetching pages
     # until there are enough real issues, the pages run out, or MAX_PAGES is hit
@@ -183,8 +209,7 @@ async def _collect_repos(path: str, params: dict, limit: int, show_private: bool
 
 
 async def list_my_repos(limit: int = 30, include_private: bool = False) -> list[dict]:
-    if not 1 <= limit <= MAX_REPOS:
-        raise GitHubError(f"limit must be between 1 and {MAX_REPOS}.")
+    _check_limit(limit, MAX_REPOS)
     # "my repos" means the owner of the token, so there has to be one
     if not os.environ.get("GITHUB_TOKEN", "").strip():
         raise GitHubError("list_my_repos needs a GITHUB_TOKEN in the .env file.")
@@ -200,10 +225,8 @@ async def list_my_repos(limit: int = 30, include_private: bool = False) -> list[
 
 
 async def get_repositories(owner: str, limit: int = 30, sort: str = "updated") -> list[dict]:
-    if not isinstance(owner, str) or not NAME_RE.match(owner):
-        raise GitHubError("owner must be a plain name (letters, numbers, - _ .).")
-    if not 1 <= limit <= MAX_REPOS:
-        raise GitHubError(f"limit must be between 1 and {MAX_REPOS}.")
+    _check_owner(owner)
+    _check_limit(limit, MAX_REPOS)
     sort_key = sort.strip().lower() if isinstance(sort, str) else ""
     if sort_key not in REPO_SORTS:
         raise GitHubError("sort must be updated, created, pushed or name.")
@@ -223,12 +246,10 @@ async def search_issues(
     sort: str = "best_match",
 ) -> dict:
     # owner and repo go straight into the search text, so they must be plain names
-    if not (NAME_RE.match(owner) and NAME_RE.match(repo)):
-        raise GitHubError("owner and repo must be plain names (letters, numbers, - _ .).")
+    _check_names(owner, repo)
     if state not in ("open", "closed", "all"):
         raise GitHubError("state must be open, closed or all.")
-    if not 1 <= limit <= MAX_SEARCH_RESULTS:
-        raise GitHubError(f"limit must be between 1 and {MAX_SEARCH_RESULTS}.")
+    _check_limit(limit, MAX_SEARCH_RESULTS)
     sort = sort.strip().lower()
     if sort not in SEARCH_SORTS:
         raise GitHubError("sort must be best_match, newest or updated.")
@@ -269,8 +290,8 @@ async def search_issues(
 
 
 async def list_recent_commits(owner: str, repo: str, limit: int = 10) -> list[dict]:
-    if not 1 <= limit <= MAX_COMMITS:
-        raise GitHubError(f"limit must be between 1 and {MAX_COMMITS}.")
+    _check_names(owner, repo)
+    _check_limit(limit, MAX_COMMITS)
 
     items = await _get_json(
         f"/repos/{owner}/{repo}/commits", owner, repo, params={"per_page": limit}
@@ -292,8 +313,8 @@ async def list_recent_commits(owner: str, repo: str, limit: int = 10) -> list[di
 async def list_branches(
     owner: str, repo: str, limit: int = 30, search: str | None = None
 ) -> list[dict]:
-    if not 1 <= limit <= MAX_BRANCHES:
-        raise GitHubError(f"limit must be between 1 and {MAX_BRANCHES}.")
+    _check_names(owner, repo)
+    _check_limit(limit, MAX_BRANCHES)
 
     # an empty string is inside every name, so no search means no filter
     wanted = (search or "").strip().lower()
@@ -323,6 +344,7 @@ async def list_branches(
 
 
 async def get_repo_summary(owner: str, repo: str) -> dict:
+    _check_names(owner, repo)
     data = await _get_json(f"/repos/{owner}/{repo}", owner, repo)
     license_info = data.get("license") or {}
     return {
@@ -360,8 +382,7 @@ async def _count_issues(owner: str, repo: str, state: str) -> int:
 
 async def get_issue_counts(owner: str, repo: str) -> dict:
     # owner and repo go straight into the search text, so they must be plain names
-    if not (isinstance(owner, str) and isinstance(repo, str) and NAME_RE.match(owner) and NAME_RE.match(repo)):
-        raise GitHubError("owner and repo must be plain names (letters, numbers, - _ .).")
+    _check_names(owner, repo)
 
     # look the repo up first: gives a clear "not found", and says if issues are turned off.
     # Its open_issues_count is not used, it counts pull requests too.
@@ -381,8 +402,7 @@ async def get_issue_counts(owner: str, repo: str) -> dict:
 
 
 async def get_issue_details(owner: str, repo: str, number: int) -> dict:
-    if not (isinstance(owner, str) and isinstance(repo, str) and NAME_RE.match(owner) and NAME_RE.match(repo)):
-        raise GitHubError("owner and repo must be plain names (letters, numbers, - _ .).")
+    _check_names(owner, repo)
     # bool is a kind of int in Python, True would otherwise pass as issue number 1
     if not isinstance(number, int) or isinstance(number, bool) or number < 1:
         raise GitHubError("number must be a whole number of 1 or more.")
@@ -432,15 +452,12 @@ def _pull_request_state(pr: dict) -> str:
 
 
 async def get_pull_requests(owner: str, repo: str, state: str = "open", limit: int = 10) -> list[dict]:
-    if not (isinstance(owner, str) and isinstance(repo, str) and NAME_RE.match(owner) and NAME_RE.match(repo)):
-        raise GitHubError("owner and repo must be plain names (letters, numbers, - _ .).")
+    _check_names(owner, repo)
     # GitHub answers 200 and ignores a state it does not know, so check it here
     state_key = state.strip().lower() if isinstance(state, str) else ""
     if state_key not in ("open", "closed", "all"):
         raise GitHubError("state must be open, closed or all.")
-    # bool is a kind of int in Python, True would otherwise pass as a limit of 1
-    if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= MAX_PULLS:
-        raise GitHubError(f"limit must be between 1 and {MAX_PULLS}.")
+    _check_limit(limit, MAX_PULLS)
 
     # nothing is filtered out of this list, so one page of `limit` items is enough
     items = await _get_json(
@@ -487,7 +504,7 @@ def _clean_path(path) -> str:
 def _clean_ref(ref) -> str | None:
     if ref is None or ref == "":
         return None
-    if not isinstance(ref, str) or len(ref) > MAX_REF_CHARS or ".." in ref or not REF_RE.match(ref):
+    if not isinstance(ref, str) or len(ref) > MAX_REF_CHARS or ".." in ref or REF_RE.fullmatch(ref) is None:
         raise GitHubError("ref must be a branch, tag or commit name (letters, numbers, . _ - /).")
     return ref
 
@@ -532,8 +549,7 @@ def _directory_result(items: list, path: str) -> dict:
 
 
 async def get_file_content(owner: str, repo: str, path: str = "", ref: str | None = None) -> dict:
-    if not (isinstance(owner, str) and isinstance(repo, str) and NAME_RE.match(owner) and NAME_RE.match(repo)):
-        raise GitHubError("owner and repo must be plain names (letters, numbers, - _ .).")
+    _check_names(owner, repo)
     path = _clean_path(path)
     ref = _clean_ref(ref)
 

@@ -26,6 +26,7 @@ question -> local model (Ollama) -> MCP server (Python) -> GitHub REST API
 | `get_issue_counts(owner, repo)` | how many issues are open and closed, pull requests are not counted |
 | `get_issue_details(owner, repo, number)` | one issue: state, author, labels, assignees, milestone, comment count, dates and the text (cut at 2000 characters), pull request numbers are refused |
 | `get_pull_requests(owner, repo, state="open", limit=10)` | pull requests newest first with state open, merged or closed, draft flag, author, head and base branch, labels and dates, `state` is open, closed or all, `limit` 1 to 100 |
+| `get_file_content(owner, repo, path="", ref=None)` | the text of a file (cut at 6000 characters) or the entries of a folder, empty `path` lists the top folder, `ref` is a branch, tag or commit, binary files and files over 1 MB are refused |
 | `hello(name)` | just checks that the server is running |
 
 All tools only read data. Errors (repo not found, rate limit, no connection, bad input) come back as a readable message instead of a crash.
@@ -76,7 +77,7 @@ Without the `python3-venv` package Debian and Ubuntu stop at `python3 -m venv` w
 
 ### GitHub token (optional)
 
-Without a token GitHub allows 60 requests an hour, which is enough to try it. With a token it is 5000 an hour. `list_my_repos` only works with a token. A token can also read your private repos, so the other tools will work on a private repo if you ask about it.
+Without a token GitHub allows 60 requests an hour, which is enough to try it. With a token it is 5000 an hour. `list_my_repos` only works with a token. A token can also read your private repos, so the other tools will work on a private repo if you ask about it, and `get_file_content` can read the text of its files. Only give the token access to what you are fine with the tools reading.
 
 1. On GitHub go to Settings, Developer settings, Personal access tokens, Fine-grained tokens.
 2. Give it read-only access to Contents, Issues and Pull requests.
@@ -155,6 +156,8 @@ The tests use fake GitHub responses, so they don't need internet or a token.
 | `Issue #N was not found in owner/repo` | There is no issue with that number. If the repo itself were missing the message would say so. |
 | `Issue #N in owner/repo was deleted or moved` | GitHub answered 410 Gone, the issue was deleted or transferred to another repo. |
 | `#N in owner/repo is a pull request, not an issue` | That number belongs to a pull request. |
+| `Path 'x' was not found in owner/repo` | The file or folder does not exist. With a `ref` the branch, tag or commit name may be the wrong part. |
+| `'x' looks like a binary file` or `is too large` | Only text files up to 1 MB can be read. |
 | `GitHub rejected the request (422)` | The search text is not valid for GitHub, or the repository does not exist. |
 
 After you edit `.env`, start `chat.py` again, the token is read when the program starts.

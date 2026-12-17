@@ -1,6 +1,8 @@
+import base64
 import os
 import re
 from pathlib import Path
+from urllib.parse import quote
 
 import httpx
 from dotenv import load_dotenv
@@ -15,6 +17,11 @@ MAX_BRANCHES = 100
 MAX_SEARCH_RESULTS = 30
 MAX_REPOS = 100
 MAX_PULLS = 100
+MAX_FILE_CHARS = 6000  # a longer file is cut, the small model can't use more
+MAX_FILE_BYTES = 1_000_000  # GitHub sends no content for bigger files
+MAX_DIR_ENTRIES = 100
+MAX_PATH_CHARS = 500
+MAX_REF_CHARS = 200
 MAX_BODY_CHARS = 2000  # longer issue texts are cut, a small model can't use more
 
 # what each sort name adds to the request (best match is GitHub's default)
@@ -33,6 +40,8 @@ REPO_SORTS = {
 }
 
 NAME_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
+# branch, tag or commit names: letters, numbers and . _ - /
+REF_RE = re.compile(r"^[A-Za-z0-9._/-]+$")
 # a filter like repo:x at the start of a word (also with a leading - to negate it)
 SCOPE_FILTER_RE = re.compile(r"(?:^|\s)-?(?:repo|org|user|is|type|state):", re.IGNORECASE)
 PER_PAGE = 100
@@ -450,3 +459,97 @@ async def get_pull_requests(owner: str, repo: str, state: str = "open", limit: i
         }
         for pr in items[:limit]
     ]
+
+
+def _clean_path(path) -> str:
+    # the path goes into the url, so refuse anything that could point somewhere else
+    if not isinstance(path, str):
+        raise GitHubError("path must be text, for example src/app.py (empty means the top folder).")
+    path = path.strip("/")
+    if len(path) > MAX_PATH_CHARS:
+        raise GitHubError(f"path is too long (more than {MAX_PATH_CHARS} characters).")
+    if any(ord(char) < 32 or char in "\\\x7f" for char in path):
+        raise GitHubError("path can't contain backslashes or control characters.")
+    if path and any(part in ("", ".", "..") for part in path.split("/")):
+        raise GitHubError("path can't contain '..', '.' or empty parts like //.")
+    return path
+
+
+def _clean_ref(ref) -> str | None:
+    if ref is None or ref == "":
+        return None
+    if not isinstance(ref, str) or len(ref) > MAX_REF_CHARS or ".." in ref or not REF_RE.match(ref):
+        raise GitHubError("ref must be a branch, tag or commit name (letters, numbers, . _ - /).")
+    return ref
+
+
+def _file_result(data: dict, path: str) -> dict:
+    size = data["size"]
+    if size > MAX_FILE_BYTES:
+        raise GitHubError(f"'{path}' is too large ({size} bytes), the limit is {MAX_FILE_BYTES} bytes.")
+    if data.get("encoding") != "base64":
+        raise GitHubError(f"GitHub sent '{path}' with an unsupported encoding: {data.get('encoding')}.")
+
+    raw = base64.b64decode(data["content"])
+    if b"\x00" in raw:
+        raise GitHubError(f"'{path}' looks like a binary file ({size} bytes), only text files can be read.")
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        raise GitHubError(f"'{path}' is not UTF-8 text, so it can't be shown.") from None
+
+    return {
+        "type": "file",
+        "path": data["path"],
+        "size": size,
+        "url": data["html_url"],
+        "content": text[:MAX_FILE_CHARS],
+        "truncated": len(text) > MAX_FILE_CHARS,
+    }
+
+
+def _directory_result(items: list, path: str) -> dict:
+    kinds = {"file": "file", "dir": "directory"}
+    return {
+        "type": "directory",
+        "path": path,
+        "entries": [
+            {"name": item["name"], "type": kinds.get(item["type"], item["type"]), "size": item.get("size", 0)}
+            for item in items[:MAX_DIR_ENTRIES]
+        ],
+        "entry_count": len(items),
+        "truncated": len(items) > MAX_DIR_ENTRIES,
+    }
+
+
+async def get_file_content(owner: str, repo: str, path: str = "", ref: str | None = None) -> dict:
+    if not (isinstance(owner, str) and isinstance(repo, str) and NAME_RE.match(owner) and NAME_RE.match(repo)):
+        raise GitHubError("owner and repo must be plain names (letters, numbers, - _ .).")
+    path = _clean_path(path)
+    ref = _clean_ref(ref)
+
+    url = f"/repos/{owner}/{repo}/contents"
+    if path:
+        url += "/" + quote(path, safe="/")
+
+    try:
+        data = await _get_json(url, owner, repo, params={"ref": ref} if ref else None)
+    except GitHubNotFound:
+        # GitHub answers 404 for a missing repo, path or branch, look which one it is
+        await _get_json(f"/repos/{owner}/{repo}", owner, repo)
+        where = f"'{path}' was not found in {owner}/{repo}" if path else f"Nothing was found at the top of {owner}/{repo}"
+        if ref:
+            raise GitHubError(
+                f"Path {where} at '{ref}'. The path or the branch, tag or commit name may be wrong."
+            ) from None
+        raise GitHubError(f"Path {where}." if path else f"{where} (is the repository empty?).") from None
+
+    if isinstance(data, list):
+        return _directory_result(data, path)
+    if data.get("type") == "file":
+        return _file_result(data, path)
+    if data.get("type") == "symlink":
+        raise GitHubError(f"'{path}' is a symlink to '{data.get('target')}', not a file.")
+    if data.get("type") == "submodule":
+        raise GitHubError(f"'{path}' is a submodule (another repository), not a file.")
+    raise GitHubError(f"'{path}' is a {data.get('type')}, which this tool can't read.")

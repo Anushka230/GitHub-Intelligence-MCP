@@ -209,5 +209,25 @@ async def get_pull_requests(owner: str, repo: str, state: str = "open", limit: i
         raise ToolError(str(exc)) from exc
 
 
+@mcp.tool()
+async def get_file_content(owner: str, repo: str, path: str = "", ref: str | None = None) -> dict:
+    """Read a text file from a repository, or list the files of a folder.
+
+    For a file you get its text (long files are cut, truncated says so) and its
+    size in bytes. For a folder you get its entries, each a file or a directory.
+    Leave path empty to list the top folder of the repository. Binary files and
+    files over 1 MB are refused.
+
+    owner: account that owns the repo, e.g. "modelcontextprotocol"
+    repo: repository name, e.g. "python-sdk"
+    path: file or folder, e.g. "README.md" or "docs" (default: the top folder)
+    ref: branch, tag or commit to read (default: the default branch)
+    """
+    try:
+        return await github_client.get_file_content(owner, repo, path, ref)
+    except github_client.GitHubError as exc:
+        raise ToolError(str(exc)) from exc
+
+
 if __name__ == "__main__":
     mcp.run()

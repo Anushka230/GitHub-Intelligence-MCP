@@ -34,6 +34,16 @@ def test_success_returns_clean_summary(monkeypatch):
     assert result["archived"] is False
 
 
+def test_open_count_is_labelled_as_issues_and_pull_requests_together(monkeypatch):
+    # GitHub's open_issues_count includes pull requests, so it must not look like an issue count
+    use_fake_github(monkeypatch, lambda request: httpx.Response(200, json=FAKE_REPO))
+
+    result = run(github_client.get_repo_summary("octo", "demo"))
+
+    assert result["open_issues_and_prs"] == 3
+    assert "open_issues" not in result
+
+
 def test_missing_license_becomes_none(monkeypatch):
     repo = {**FAKE_REPO, "license": None}
     use_fake_github(monkeypatch, lambda request: httpx.Response(200, json=repo))

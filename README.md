@@ -16,7 +16,7 @@ question -> local model (Ollama) -> MCP server (Python) -> GitHub REST API
 
 | Tool | What it does |
 |---|---|
-| `get_repo_summary(owner, repo)` | description, language, stars, forks, open issues, license, topics, last push |
+| `get_repo_summary(owner, repo)` | description, language, stars, forks, open issues and pull requests together, license, topics, last push |
 | `list_open_issues(owner, repo, limit=10)` | open issues (pull requests left out), newest first, `limit` 1 to 30 |
 | `list_recent_commits(owner, repo, limit=10)` | latest commits with short hash, message, author and date, `limit` 1 to 30 |
 | `list_branches(owner, repo, limit=30, search=None)` | branches by name, `search` finds names containing some text, follows pages, `limit` 1 to 100 |

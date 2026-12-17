@@ -302,7 +302,8 @@ async def get_repo_summary(owner: str, repo: str) -> dict:
         "language": data.get("language"),
         "stars": data["stargazers_count"],
         "forks": data["forks_count"],
-        "open_issues": data["open_issues_count"],
+        # GitHub counts open pull requests in this number, get_issue_counts has the real issue count
+        "open_issues_and_prs": data["open_issues_count"],
         "license": license_info.get("spdx_id"),
         "topics": data.get("topics", []),
         "default_branch": data["default_branch"],

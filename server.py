@@ -16,7 +16,10 @@ def hello(name: str) -> str:
 @mcp.tool()
 async def get_repo_summary(owner: str, repo: str) -> dict:
     """Get a summary of a public GitHub repository: description, language,
-    stars, forks, open issues, license, topics and last push date.
+    stars, forks, license, topics and last push date.
+
+    open_issues_and_prs is open issues AND open pull requests added together.
+    It is NOT the number of issues, use get_issue_counts for that.
 
     owner: account that owns the repo, e.g. "python"
     repo: repository name, e.g. "cpython"

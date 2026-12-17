@@ -32,7 +32,7 @@ Two things are checked on purpose:
 
 ## Setup
 
-Developed and used on Windows 11 with 12 GB of RAM, no GPU. Needs Python 3.10 or newer and [Ollama](https://ollama.com). The tests also run on Linux (GitHub Actions runs them on every push); I have not run the chat part on Linux or macOS myself, so the commands for those two are the standard ones and not something I checked on a real machine.
+Developed and used on Windows 11 with 12 GB of RAM, no GPU. Needs Python 3.10 or newer and [Ollama](https://ollama.com). The tests run on Linux in GitHub Actions on every push. I also followed the Linux steps below in a clean Ubuntu 24.04 container (Python 3.12): install, all tests, the MCP client against the server, and `chat.py` answering a question. In that container Ollama itself was not installed, it talked to the Ollama on my Windows PC. I have not tried macOS.
 
 Windows (PowerShell):
 
@@ -51,6 +51,9 @@ ollama pull llama3.2:3b
 Linux and macOS:
 
 ```bash
+# Debian and Ubuntu only: python3 -m venv needs this package
+sudo apt install python3-venv
+
 git clone https://github.com/Anushka230/GitHub-Intelligence-MCP.git
 cd GitHub-Intelligence-MCP
 
@@ -62,7 +65,7 @@ pip install -r requirements.txt
 ollama pull llama3.2:3b
 ```
 
-On Linux and macOS install Ollama first from [ollama.com/download](https://ollama.com/download). If `ollama pull` says it can't connect, start it with `ollama serve` in another terminal.
+Without the `python3-venv` package Debian and Ubuntu stop at `python3 -m venv` with "ensurepip is not available". On Linux and macOS install Ollama first from [ollama.com/download](https://ollama.com/download). If `ollama pull` says it can't connect, start it with `ollama serve` in another terminal.
 
 - The pip upgrade line is optional. A new virtual environment ships an old pip and prints a harmless "newer version available" warning.
 - If PowerShell refuses to run `activate` ("running scripts is disabled"), run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once and try again. You can also skip activating and call `.venv\Scripts\python.exe` directly.

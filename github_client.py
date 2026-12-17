@@ -14,6 +14,7 @@ MAX_COMMITS = 30
 MAX_BRANCHES = 100
 MAX_SEARCH_RESULTS = 30
 MAX_REPOS = 100
+MAX_PULLS = 100
 MAX_BODY_CHARS = 2000  # longer issue texts are cut, a small model can't use more
 
 # what each sort name adds to the request (best match is GitHub's default)
@@ -403,3 +404,49 @@ async def get_issue_details(owner: str, repo: str, number: int) -> dict:
         "body": body,
         "body_truncated": truncated,
     }
+
+
+def _pull_request_state(pr: dict) -> str:
+    # GitHub only says open or closed, a closed one that was merged has a merged_at date
+    if pr["state"] == "open":
+        return "open"
+    return "merged" if pr.get("merged_at") else "closed"
+
+
+async def get_pull_requests(owner: str, repo: str, state: str = "open", limit: int = 10) -> list[dict]:
+    if not (isinstance(owner, str) and isinstance(repo, str) and NAME_RE.match(owner) and NAME_RE.match(repo)):
+        raise GitHubError("owner and repo must be plain names (letters, numbers, - _ .).")
+    # GitHub answers 200 and ignores a state it does not know, so check it here
+    state_key = state.strip().lower() if isinstance(state, str) else ""
+    if state_key not in ("open", "closed", "all"):
+        raise GitHubError("state must be open, closed or all.")
+    # bool is a kind of int in Python, True would otherwise pass as a limit of 1
+    if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= MAX_PULLS:
+        raise GitHubError(f"limit must be between 1 and {MAX_PULLS}.")
+
+    # nothing is filtered out of this list, so one page of `limit` items is enough
+    items = await _get_json(
+        f"/repos/{owner}/{repo}/pulls",
+        owner,
+        repo,
+        params={"state": state_key, "sort": "created", "direction": "desc", "per_page": limit, "page": 1},
+    )
+
+    return [
+        {
+            "number": pr["number"],
+            "title": pr["title"],
+            "state": _pull_request_state(pr),
+            "draft": pr.get("draft", False),
+            "author": (pr.get("user") or {}).get("login"),
+            "head": pr["head"]["ref"],
+            "base": pr["base"]["ref"],
+            "labels": [label["name"] for label in pr.get("labels", [])],
+            "created_at": pr["created_at"],
+            "updated_at": pr["updated_at"],
+            "closed_at": pr.get("closed_at"),
+            "merged_at": pr.get("merged_at"),
+            "url": pr["html_url"],
+        }
+        for pr in items[:limit]
+    ]

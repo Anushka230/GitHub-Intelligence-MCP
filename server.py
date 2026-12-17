@@ -190,5 +190,24 @@ async def get_issue_details(owner: str, repo: str, number: int) -> dict:
         raise ToolError(str(exc)) from exc
 
 
+@mcp.tool()
+async def get_pull_requests(owner: str, repo: str, state: str = "open", limit: int = 10) -> list[dict]:
+    """List the pull requests of a repository, newest first.
+
+    Each pull request has its number, title, state (open, merged or closed
+    without merging), whether it is a draft, author, head branch (the changes)
+    and base branch (where they would go), labels, dates and link.
+
+    owner: account that owns the repo, e.g. "modelcontextprotocol"
+    repo: repository name, e.g. "python-sdk"
+    state: open (default), closed (merged and unmerged) or all
+    limit: how many to return, 1 to 100 (default 10)
+    """
+    try:
+        return await github_client.get_pull_requests(owner, repo, state, limit)
+    except github_client.GitHubError as exc:
+        raise ToolError(str(exc)) from exc
+
+
 if __name__ == "__main__":
     mcp.run()

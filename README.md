@@ -25,6 +25,7 @@ question -> local model (Ollama) -> MCP server (Python) -> GitHub REST API
 | `get_repositories(owner, limit=30, sort="updated")` | the public repos of any user or organization, `sort` is updated, created, pushed or name, follows pages, `limit` 1 to 100 |
 | `get_issue_counts(owner, repo)` | how many issues are open and closed, pull requests are not counted |
 | `get_issue_details(owner, repo, number)` | one issue: state, author, labels, assignees, milestone, comment count, dates and the text (cut at 2000 characters), pull request numbers are refused |
+| `get_pull_requests(owner, repo, state="open", limit=10)` | pull requests newest first with state open, merged or closed, draft flag, author, head and base branch, labels and dates, `state` is open, closed or all, `limit` 1 to 100 |
 | `hello(name)` | just checks that the server is running |
 
 All tools only read data. Errors (repo not found, rate limit, no connection, bad input) come back as a readable message instead of a crash.

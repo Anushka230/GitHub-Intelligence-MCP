@@ -496,3 +496,56 @@ def test_tools_from_the_server_are_sent_to_ollama(monkeypatch):
     _, requests, factory = run_main(monkeypatch, argv=["hi"])
 
     assert requests[0]["tools"] == chat.to_ollama_tools(factory.tools)
+
+
+# ---- Ollama not running ----
+
+def test_ollama_not_running_gives_a_clear_message():
+    def handler(request):
+        raise httpx.ConnectError("All connection attempts failed", request=request)
+
+    go, _ = run_failing_ollama(handler)
+
+    with pytest.raises(chat.OllamaError) as problem:
+        asyncio.run(go())
+
+    assert "Can't reach Ollama at localhost:11434. Is it running?" in str(problem.value)
+
+
+def test_failed_connection_removes_the_question_from_the_history():
+    def handler(request):
+        raise httpx.ConnectError("refused", request=request)
+
+    go, history = run_failing_ollama(handler)
+
+    with pytest.raises(chat.OllamaError):
+        asyncio.run(go())
+
+    assert history == [{"role": "system", "content": chat.SYSTEM_PROMPT}]
+
+
+def test_one_shot_with_ollama_not_running_prints_the_message_and_returns_one(monkeypatch, capsys):
+    def handler(request):
+        raise httpx.ConnectError("refused", request=request)
+
+    code, _, _ = run_main(monkeypatch, argv=["hi"], handler=handler)
+
+    assert code == 1
+    assert "Can't reach Ollama" in capsys.readouterr().out
+
+
+def test_interactive_keeps_going_when_ollama_comes_back(monkeypatch, capsys):
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        if len(calls) == 1:
+            raise httpx.ConnectError("refused", request=request)
+        return httpx.Response(200, json=text_reply("now it works"))
+
+    code, _, _ = run_main(monkeypatch, typed=["first?", "second?", ""], handler=handler)
+
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "Can't reach Ollama" in out
+    assert "now it works" in out

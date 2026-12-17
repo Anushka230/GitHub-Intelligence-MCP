@@ -51,6 +51,8 @@ async def ask_ollama(http, messages, tools):
             OLLAMA_URL,
             json={"model": MODEL, "messages": messages, "tools": tools, "stream": False},
         )
+    except httpx.ConnectError:
+        raise OllamaError("Can't reach Ollama at localhost:11434. Is it running?")
     except httpx.TimeoutException:
         raise OllamaError("Ollama took too long to answer. A small CPU-only model can be slow, try again.")
 
@@ -134,8 +136,4 @@ async def main():
 
 
 if __name__ == "__main__":
-    try:
-        sys.exit(asyncio.run(main()))
-    except httpx.ConnectError:
-        print("Can't reach Ollama at localhost:11434. Is it running?")
-        sys.exit(1)
+    sys.exit(asyncio.run(main()))

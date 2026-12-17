@@ -586,6 +586,33 @@ Learned:
 
 Commands: `curl -s "https://api.github.com/search/issues?q=repo:o/r+is:issue+state:open&per_page=1"`, `python -m pytest -q`
 
+## Session 33: get_issue_details
+
+Phase 4, tool 3. **`get_issue_details(owner, repo, number)`** returns one issue: number, title, state, state reason, author, labels (names), assignees (logins), milestone, comment count, dates, link and the text.
+
+It calls `GET /repos/{owner}/{repo}/issues/{number}`. I probed GitHub with curl before writing code and found three things that shaped the tool:
+- The endpoint also answers for pull requests (they carry a `pull_request` key), so the tool refuses them with "#N in o/r is a pull request, not an issue."
+- A missing issue and a missing repo are both a plain 404. To tell them apart the tool makes one extra request, only after a 404: if the repo exists it says "Issue #N was not found in o/r", otherwise "Repository 'o/r' was not found."
+- Issue #1 of python-sdk answered **410 Gone** ("This issue was deleted"). My error handling had no case for it, it would have said "unexpected status". Now it says "Issue #1 in o/r was deleted or moved."
+
+To tell these cases apart without matching on message text I added two small exception types, `GitHubNotFound` and `GitHubGone`, both subclasses of `GitHubError`, so all the old code and tests keep working.
+
+Real issue texts are 2,000 to 4,000 characters and the local model has little room, so the text is cut at `MAX_BODY_CHARS = 2000` and `body_truncated` says if it happened. The number must be a real whole number of 1 or more. `True` is refused on purpose: in Python `True` is an `int` and would otherwise mean issue 1.
+
+I wrote 31 tests first and watched them fail (280 pass now). I broke the code in 18 ways and a test failed every time. My script stopped once because one pattern I searched for appeared in three places, and the file was restored by the `finally` block, so I made the pattern specific and ran the rest.
+
+Live checks through a real client: a normal issue, a deleted one, a missing one, a pull request, a missing repo, number 0, the text `"4131"` (the SDK turns it into a number, good for a small model that sends numbers as text) and 1.5 (refused by the SDK). With the local model, "Show me the details of issue 4131 ... who opened it and how many comments" gave the right author and 1 comment, and for pull request number 4123 it said it was a pull request and not an issue.
+
+README: the tool row, and three new rows in the Troubleshooting table for the new messages.
+
+Learned:
+- Probe the real API for edge cases before designing. The 410 only showed up because the first issue I tried happened to be deleted.
+- One status code can mean two things (404 for issue or repo). A second request only on the error path costs nothing in the normal case.
+- Subclassing the error type is a clean way to branch on the kind of failure, and nothing that catches the base class breaks.
+- `True` passing as the number 1 is an old Python surprise, worth a test.
+
+Commands: `curl -s https://api.github.com/repos/<owner>/<repo>/issues/<n>`, `python -m pytest -q`
+
 ## Next
 
-Phase 4, next tool: `get_issue_details(owner, repo, number)`: one issue with its body, labels, assignees, state and comment count. It has to refuse a pull request number or say clearly that it is one, because `/issues/{number}` also answers for pull requests. After it: `get_pull_requests` and `get_file_content`. Later, maybe give `list_open_issues` a `state` option so it matches the brief's `list_issues`.
+Phase 4, next tool: `get_pull_requests(owner, repo, state="open", limit=10)`. It should use the real pull request endpoint (`/pulls`), so no issues get mixed in, and follow pages. After it: `get_file_content`. Later, maybe give `list_open_issues` a `state` option so it matches the brief's `list_issues`.

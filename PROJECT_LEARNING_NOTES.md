@@ -613,6 +613,32 @@ Learned:
 
 Commands: `curl -s https://api.github.com/repos/<owner>/<repo>/issues/<n>`, `python -m pytest -q`
 
+## Session 34: get_pull_requests
+
+Phase 4, tool 4. **`get_pull_requests(owner, repo, state="open", limit=10)`** lists pull requests, newest first. It calls `GET /repos/{owner}/{repo}/pulls`, the real pull request endpoint, so nothing is mixed with issues.
+
+Each pull request has: number, title, `state`, draft flag, author, head branch (the changes), base branch (where they would go), labels, dates and link.
+
+What I found by looking at real data first:
+- The list has no `merged` flag. A closed pull request is either merged or closed without merging, and the only difference is `merged_at`. So the tool shows `state` as **open, merged or closed** (closed means not merged), which gives one clear answer to "was it merged?".
+- GitHub answers 200 for `state=bogus` and ignores it, same trap as with `sort=stars`. The tool checks `state` itself (open, closed or all, capitals and spaces allowed) and refuses `merged` as an input.
+- `per_page=100` works, so one request returns up to 100. Nothing is filtered out (unlike issues, where pull requests had to be skipped), so I did not need a page loop: `limit` is sent as `per_page` and the cap is 100. A test checks that it is a single request.
+- `limit` must be a real whole number of 1 to 100. `True` is refused, same reason as the issue number.
+
+I wrote 41 tests first and watched them fail. I broke the code in 20 ways (merged shown as closed or the other way, draft dropped, state not checked, bool limit accepted, per_page fixed, result not capped, oldest first, wrong endpoint, head and base swapped, and so on) and a test failed every time. Live through a real client the tool showed #4123, #4122 and #4121 as `merged` and #4139 as `closed` in the same list.
+
+**Two problems with the local model came out of testing it:**
+1. **Empty results made the model invent things.** A repo with no pull requests gives an empty list, which reaches the model as no text at all. In one run it made up pull requests #15, #16 and #17. Fix in `chat.py`: an empty result is now sent as an explicit message, "No results. The tool worked and the list is empty. Tell the user nothing was found, do not make up items." I wrote the test first, and breaking the fix made it fail. After the fix the model answered "no open pull requests" every time it called the tool. This helps all the list tools, not only this one.
+2. **The model sometimes writes the tool call as text.** For "List the open pull requests in ..." it printed `{"name":"list_pull_requests",...}` instead of calling a tool, with a name that does not exist. That happened in about half of about a dozen runs, and much less with "Are there any open pull requests in ...?". I tried one extra sentence in the system prompt ("always make a real tool call, never write it as text, use only the tool names you were given"): 1 call in 6 runs, so no improvement, and I did not keep it. I put it in the README under Limits instead.
+
+Learned:
+- Look at what the list endpoint really returns before designing the output. The missing `merged` flag changed the design.
+- A model fills silence. Empty results must be said out loud.
+- Test a prompt change before keeping it, and keep the negative result too. The earlier `sort=newest` sentence worked, this one did not.
+- A fix in the client (`chat.py`) can be better than a fix in the tool when the problem is how the model reads the answer.
+
+Commands: `curl -s "https://api.github.com/repos/<owner>/<repo>/pulls?state=all&per_page=40"`, `python -m pytest -q`
+
 ## Next
 
-Phase 4, next tool: `get_pull_requests(owner, repo, state="open", limit=10)`. It should use the real pull request endpoint (`/pulls`), so no issues get mixed in, and follow pages. After it: `get_file_content`. Later, maybe give `list_open_issues` a `state` option so it matches the brief's `list_issues`.
+Phase 4, last new tool: `get_file_content(owner, repo, path, ref=None)`. It has to handle files that are base64 encoded, directories (the same endpoint lists them), files that are too large, binary files and missing paths, and cut long text like the issue body. After it, check the whole Phase 4 list against the brief once more, and maybe give `list_open_issues` a `state` option so it matches the brief's `list_issues`.

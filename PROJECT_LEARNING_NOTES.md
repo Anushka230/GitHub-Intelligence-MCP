@@ -518,6 +518,42 @@ Learned:
 
 Commands: `docker run --rm -i ubuntu:24.04 bash -s < script.sh`, `python3 -m venv .venv`, `source .venv/bin/activate`
 
+## Session 31: Phase 4 starts, get_repositories
+
+The Phase 4 brief lists nine tools. Five of them already exist under other names, so I compared the list with the server before writing anything:
+
+| Brief | Already in the server |
+|---|---|
+| `get_repositories` | only `list_my_repos` (my own repos), so a new tool is needed |
+| `list_issues` | `list_open_issues` |
+| `search_issues` | `search_issues` |
+| `get_commits` | `list_recent_commits` |
+| `get_branches` | `list_branches` |
+| `get_issue_counts`, `get_issue_details`, `get_pull_requests`, `get_file_content` | new |
+
+I kept the existing names. They have tests, README text and a sentence in the model's prompt behind them, and renaming only to match the brief would break all of that. The new tools are built in the brief's order, one at a time.
+
+**`get_repositories(owner, limit=30, sort="updated")`**
+- Calls `GET /users/{owner}/repos`. I checked with curl first: this also works for organizations, and a name that does not exist gives 404.
+- `sort` is updated, created, pushed or name. GitHub answers 200 even for `sort=stars` and just ignores it, so a made-up sort would look like it worked. The tool checks the value itself.
+- Only public repos: GitHub lists only public ones for someone else's account, and the code also drops any private item, like `list_my_repos` does.
+- A missing account says "User or organization 'x' was not found." The old text would have been "Repository 'x/' was not found."
+- Owner and limit are validated before any request.
+
+I wrote 40 tests first and watched them fail, then made them pass (226 now). I broke the new code on purpose in 13 ways (private repos shown, no validation, wrong endpoint, one page only, limit ignored, wrong 404 text and so on) and a test failed every time.
+
+The repo row and the paging loop were copied in `list_my_repos`, so I moved them into `_repo_row` and `_collect_repos` and both tools use them now. The old `list_my_repos` tests still pass, which is what proves the refactor did not change it.
+
+Live checks: through a real MCP client the tool returned the first repos of `modelcontextprotocol`, my own repos sorted by name, and readable errors for a missing account, a bad sort, a bad owner and a limit that is too big. With the local model, "List 3 repositories of the organization modelcontextprotocol" used `get_repositories` and "List my 3 most recently updated repositories" used `list_my_repos`.
+
+Learned:
+- Compare a new list of requirements with what already exists before building, because half of it was done.
+- GitHub ignores parameters it does not know instead of refusing them, so the tool must validate its own inputs.
+- One repo of mine that was private on 2026-12-14 was listed as public on 2026-12-17. Unauthenticated GitHub confirmed it, so the tool was right and my note was out of date. Check the live state before calling something a leak.
+- Two copies of the same loop become three quickly. Moving it into a helper once there is a second user is worth it, as long as the old tests stay green.
+
+Commands: `python -m pytest -q`, `curl -s -D - https://api.github.com/users/<name>/repos?per_page=2`
+
 ## Next
 
-Nothing is planned that the briefs ask for, the project is complete. One small thing would still help: run the setup on a real Mac, and update the README note with the result.
+Phase 4, next tool: `get_issue_counts(owner, repo)`. It has to count real issues and leave pull requests out, because GitHub's issue endpoints return both. After it: `get_issue_details`, `get_pull_requests` and `get_file_content`. Later, maybe give `list_open_issues` a `state` option so it matches the brief's `list_issues`.

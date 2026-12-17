@@ -23,6 +23,7 @@ question -> local model (Ollama) -> MCP server (Python) -> GitHub REST API
 | `search_issues(owner, repo, query, state="open", limit=10, sort="best_match")` | searches the issues of one repo, `state` is open, closed or all, `sort` is best_match, newest or updated |
 | `list_my_repos(limit=30, include_private=False)` | the repos owned by the token's account, needs a token |
 | `get_repositories(owner, limit=30, sort="updated")` | the public repos of any user or organization, `sort` is updated, created, pushed or name, follows pages, `limit` 1 to 100 |
+| `get_issue_counts(owner, repo)` | how many issues are open and closed, pull requests are not counted |
 | `hello(name)` | just checks that the server is running |
 
 All tools only read data. Errors (repo not found, rate limit, no connection, bad input) come back as a readable message instead of a crash.
@@ -130,7 +131,7 @@ The tests use fake GitHub responses, so they don't need internet or a token.
 
 - `llama3.2:3b` is small. It usually picks the right tool, but it sometimes adds made-up arguments (`chat.py` filters those out), forgets optional ones, and its wording can be off, so check numbers that matter. `chat.py` has a line in its prompt telling it to use `sort=newest` for "latest" questions, because without it the model ignored that option.
 - Issue and branch lookups read at most 5 pages of 100 items. If nothing matches in that range, the result is empty, even if a match exists further on.
-- GitHub's search is limited to 30 requests a minute.
+- GitHub's search is limited to 30 requests a minute with a token and 10 without. `search_issues` uses one search per call and `get_issue_counts` uses two.
 - First answer after starting Ollama is slow (about a minute) while the model loads into RAM.
 
 ## Troubleshooting

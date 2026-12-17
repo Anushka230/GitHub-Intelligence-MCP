@@ -310,3 +310,40 @@ async def get_repo_summary(owner: str, repo: str) -> dict:
         "last_pushed_at": data["pushed_at"],
         "archived": data["archived"],
     }
+
+
+async def _count_issues(owner: str, repo: str, state: str) -> int:
+    # "is:issue" leaves pull requests out, GitHub counts them as issues otherwise.
+    # per_page=1 because only the total is needed, not the issues themselves.
+    data = await _get_json(
+        "/search/issues",
+        owner,
+        repo,
+        params={"q": f"repo:{owner}/{repo} is:issue state:{state}", "per_page": 1},
+    )
+    # a search that timed out can return a partial total, better an error than a wrong number
+    if data.get("incomplete_results"):
+        raise GitHubError("GitHub's search did not finish. Try again in a moment.")
+    return data["total_count"]
+
+
+async def get_issue_counts(owner: str, repo: str) -> dict:
+    # owner and repo go straight into the search text, so they must be plain names
+    if not (isinstance(owner, str) and isinstance(repo, str) and NAME_RE.match(owner) and NAME_RE.match(repo)):
+        raise GitHubError("owner and repo must be plain names (letters, numbers, - _ .).")
+
+    # look the repo up first: gives a clear "not found", and says if issues are turned off.
+    # Its open_issues_count is not used, it counts pull requests too.
+    info = await _get_json(f"/repos/{owner}/{repo}", owner, repo)
+    if not info.get("has_issues", True):
+        return {"repository": f"{owner}/{repo}", "issues_enabled": False, "open": 0, "closed": 0, "total": 0}
+
+    open_count = await _count_issues(owner, repo, "open")
+    closed_count = await _count_issues(owner, repo, "closed")
+    return {
+        "repository": f"{owner}/{repo}",
+        "issues_enabled": True,
+        "open": open_count,
+        "closed": closed_count,
+        "total": open_count + closed_count,
+    }

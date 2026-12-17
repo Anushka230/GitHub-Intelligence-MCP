@@ -151,5 +151,23 @@ async def get_repositories(owner: str, limit: int = 30, sort: str = "updated") -
         raise ToolError(str(exc)) from exc
 
 
+@mcp.tool()
+async def get_issue_counts(owner: str, repo: str) -> dict:
+    """Count the issues of a repository: how many are open, how many are closed
+    and the total.
+
+    Use this when the user asks HOW MANY issues a repository has. Pull requests
+    are NOT counted, they are not issues. If the repository has issues turned
+    off, the counts are 0 and issues_enabled is false.
+
+    owner: account that owns the repo, e.g. "modelcontextprotocol"
+    repo: repository name, e.g. "python-sdk"
+    """
+    try:
+        return await github_client.get_issue_counts(owner, repo)
+    except github_client.GitHubError as exc:
+        raise ToolError(str(exc)) from exc
+
+
 if __name__ == "__main__":
     mcp.run()

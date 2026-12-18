@@ -28,6 +28,7 @@ MAX_LABEL_CHARS = 100
 MAX_DAYS = 3650
 MAX_QUERY_CHARS = 256  # GitHub refuses longer search text
 MAX_PR_FILES = 100
+MAX_COMMIT_FILES = 100
 MAX_BODY_CHARS = 2000  # longer issue texts are cut, a small model can't use more
 
 # what each sort name adds to the request (best match is GitHub's default)
@@ -73,6 +74,10 @@ class GitHubNotFound(GitHubError):
 
 
 class GitHubGone(GitHubError):
+    pass
+
+
+class GitHubUnprocessable(GitHubError):
     pass
 
 
@@ -179,7 +184,7 @@ async def _get_json(path: str, owner: str = "", repo: str = "", params: dict | N
             )
         raise GitHubError("GitHub refused the request (403).")
     if response.status_code == 422:
-        raise GitHubError(
+        raise GitHubUnprocessable(
             "GitHub rejected the request (422). The repository may not exist, "
             "or the search text is invalid."
         )
@@ -449,6 +454,70 @@ async def get_commits(owner: str, repo: str, limit: int = 10) -> list[dict]:
     ]
 
 
+async def get_commit_details(owner: str, repo: str, ref: str | None = None, limit: int = 30) -> dict:
+    _check_names(owner, repo)
+    ref = _clean_ref(ref) or "HEAD"
+    _check_limit(limit, MAX_COMMIT_FILES)
+    # the ref only has letters, numbers and . _ - / (and no ".."), so it is safe in the path
+    commit = await _get_or_explain(
+        f"/repos/{owner}/{repo}/commits/{ref}",
+        owner,
+        repo,
+        missing=f"Commit '{ref}' was not found in {owner}/{repo}.",
+        # a hash that does not exist gets a 422 and not a 404
+        unprocessable=f"Commit '{ref}' was not found in {owner}/{repo}.",
+    )
+    message, truncated = _cut_text(commit["commit"]["message"])
+    files = commit.get("files") or []
+    stats = commit.get("stats") or {}
+    return {
+        "sha": commit["sha"],
+        "message": message,
+        "message_truncated": truncated,
+        "author_name": commit["commit"]["author"]["name"],
+        # None when the commit email isn't linked to a GitHub account
+        "author_login": (commit.get("author") or {}).get("login"),
+        "date": commit["commit"]["author"]["date"],
+        "url": commit["html_url"],
+        # more than one parent means a merge commit
+        "parents": len(commit.get("parents") or []),
+        "additions": stats.get("additions", 0),
+        "deletions": stats.get("deletions", 0),
+        "files_total": len(files),
+        "files_truncated": len(files) > limit,
+        "files": [_changed_file_row(item) for item in files[:limit]],
+    }
+
+
+async def search_code(owner: str, repo: str, query: str, limit: int = 10) -> dict:
+    _check_names(owner, repo)
+    _check_limit(limit, MAX_SEARCH_RESULTS)
+    text = query.strip() if isinstance(query, str) else ""
+    if not text:
+        raise GitHubError("The search text can't be empty.")
+    # these filters could move the search to other repos
+    if SCOPE_FILTER_RE.search(text):
+        raise GitHubError("The search text can't contain repo:, org:, user:, is:, type: or state: filters.")
+    full_query = f"{text} repo:{owner}/{repo}"
+    if len(full_query) > MAX_QUERY_CHARS:
+        raise GitHubError(f"The search text is too long (more than {MAX_QUERY_CHARS} characters with the repository).")
+    # GitHub only answers code searches for signed-in requests
+    if not os.environ.get("GITHUB_TOKEN", "").strip():
+        raise GitHubError("search_code needs a GITHUB_TOKEN in the .env file.")
+
+    data = await _get_json(
+        "/search/code", owner, repo, params={"q": full_query, "per_page": limit}
+    )
+    return {
+        "total_count": data["total_count"],
+        "incomplete_results": data.get("incomplete_results", False),
+        "results": [
+            {"path": item["path"], "name": item["name"], "url": item["html_url"]}
+            for item in data["items"]
+        ],
+    }
+
+
 async def get_branches(
     owner: str, repo: str, limit: int = 30, search: str | None = None
 ) -> list[dict]:
@@ -554,7 +623,13 @@ def _cut_text(text: str | None) -> tuple[str | None, bool]:
 
 
 async def _get_or_explain(
-    path: str, owner: str, repo: str, missing: str, gone: str | None = None, params: dict | None = None
+    path: str,
+    owner: str,
+    repo: str,
+    missing: str,
+    gone: str | None = None,
+    params: dict | None = None,
+    unprocessable: str | None = None,
 ):
     # GitHub answers 404 for a missing item and for a missing repo, so look which one it is
     try:
@@ -566,6 +641,10 @@ async def _get_or_explain(
         if gone is None:
             raise
         raise GitHubError(gone) from None
+    except GitHubUnprocessable:
+        if unprocessable is None:
+            raise
+        raise GitHubError(unprocessable) from None
 
 
 async def get_issue_details(owner: str, repo: str, number: int) -> dict:
@@ -648,6 +727,18 @@ async def get_pull_requests(owner: str, repo: str, state: str = "open", limit: i
     ]
 
 
+def _changed_file_row(item: dict) -> dict:
+    # the diff text (patch) is left out on purpose, it is large and the small model can't use it
+    return {
+        "filename": item["filename"],
+        "status": item["status"],
+        "additions": item["additions"],
+        "deletions": item["deletions"],
+        "changes": item["changes"],
+        "previous_filename": item.get("previous_filename"),
+    }
+
+
 async def get_pull_request_details(owner: str, repo: str, number: int) -> dict:
     _check_names(owner, repo)
     _check_number(number)
@@ -707,17 +798,7 @@ async def get_pull_request_files(owner: str, repo: str, number: int, limit: int 
         missing=f"Pull request #{number} was not found in {owner}/{repo}.",
         params={"per_page": limit, "page": 1},
     )
-    return [
-        {
-            "filename": item["filename"],
-            "status": item["status"],
-            "additions": item["additions"],
-            "deletions": item["deletions"],
-            "changes": item["changes"],
-            "previous_filename": item.get("previous_filename"),
-        }
-        for item in items[:limit]
-    ]
+    return [_changed_file_row(item) for item in items[:limit]]
 
 
 def _clean_path(path) -> str:

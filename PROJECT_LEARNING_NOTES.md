@@ -791,6 +791,25 @@ Learned:
 
 Commands: `git switch -c`, `python -m pytest -q`
 
+## Session 42: commit and code tools (Phase 4, group 4)
+
+- `get_commit_details(owner, repo, ref=None, limit=30)`: reads `/commits/{ref}`. `ref` is a hash (short or full), a branch or a tag; empty means `HEAD`, the latest commit. It returns the full message (cut at 2000), author, date, number of parents (2 or more is a merge), added and deleted lines, and the changed files without the diff. The file list is cut at `limit` and says so with `files_total` and `files_truncated`. The ref goes into the URL path, so it has the same check as `get_file_content` (letters, numbers, `. _ - /`, no `..`), and `?`, `#` and `%` are refused.
+- `search_code(owner, repo, query, limit=10)`: reads `/search/code`. The repository is always added to the query as `repo:owner/repo`, and a `repo:`, `org:`, `user:` or `is:` filter from the user is refused, like in `search_issues`. GitHub only answers code searches for signed-in requests, so the tool says "needs a GITHUB_TOKEN" before sending anything (same as `list_my_repos`). GitHub also limits the whole query to 256 characters, including the `repo:` part, so I check that. Results are file paths and links, no code snippets (those need a special Accept header, maybe later). `incomplete_results` is passed on so the model can say when GitHub gave only part of the matches. Only the default branch is searched, and the limit is about 10 code searches a minute; the README says so.
+
+Found while trying it live: a commit hash that does not exist gets a 422 from GitHub, not a 404, and my generic 422 message talked about "search text". I added a small `GitHubUnprocessable` error type and a `unprocessable` message in `_get_or_explain`, so the answer is now "Commit 'deadbee' was not found in owner/repo."
+
+The file rows of pull requests and commits come from one helper (`_changed_file_row`), so both show the same fields.
+
+Tests: 44 new ones in `tests/test_commit_and_code_tools.py`, written first; both tools are in the all-tools audit (the no-token test skips the two tools that need a token). 1577 tests pass. I broke the code 19 ways on purpose and every break was caught. Live calls worked on a short hash, `HEAD`, a tag (`v1.0.0`), a missing hash, a code search and a refused `repo:` filter.
+
+All 19 tools of the Phase 4 brief exist now. Still open: the local model questions for groups 1 to 4 (the model could not load, the PC had too little free memory), and the typed (Pydantic) results.
+
+Learned:
+- Try the error cases against the real API, not only the happy path. The 422 for an unknown hash was not in any docs I had read.
+- Each GitHub search endpoint has its own rules (login needed, length limit, rate limit), so each search tool needs its own checks.
+
+Commands: `git switch -c`, `python -m pytest -q`
+
 ## Next
 
-Group 4, code and activity tools: `get_commit_details` and `search_code`. Then the typed (Pydantic) results and the local model questions for all new tools, when memory is free.
+Run the local model questions for all new tools when memory is free, then decide about typed results (Pydantic) for the tool answers. After that a last review of Phase 4 against the new brief.

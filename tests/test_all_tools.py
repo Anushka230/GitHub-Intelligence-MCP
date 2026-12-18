@@ -26,6 +26,8 @@ TOOLS = {
     "get_pull_requests": {"owner": "octo", "repo": "demo"},
     "get_pull_request_details": {"owner": "octo", "repo": "demo", "number": 1},
     "get_pull_request_files": {"owner": "octo", "repo": "demo", "number": 1},
+    "get_commit_details": {"owner": "octo", "repo": "demo"},
+    "search_code": {"owner": "octo", "repo": "demo", "query": "needle"},
     "get_file_content": {"owner": "octo", "repo": "demo", "path": "a.txt"},
     "get_issues_by_label": {"owner": "octo", "repo": "demo", "label": "bug"},
     "get_issues_by_assignee": {"owner": "octo", "repo": "demo", "assignee": "bob"},
@@ -144,7 +146,7 @@ def test_real_looking_names_are_still_accepted(monkeypatch, name):
 WITH_LIMIT = ["list_issues", "get_commits", "get_branches", "search_issues",
               "get_pull_requests", "get_repositories", "list_my_repos", "search_repositories",
               "get_issues_by_label", "get_issues_by_assignee", "get_old_issues",
-              "get_pull_request_files"]
+              "get_pull_request_files", "get_commit_details", "search_code"]
 
 
 @pytest.mark.parametrize("tool", WITH_LIMIT)
@@ -263,7 +265,11 @@ def test_token_is_sent_only_in_the_authorization_header(monkeypatch, tool):
         assert SECRET not in str(request.url)
 
 
-@pytest.mark.parametrize("tool", [t for t in TOOLS if t != "list_my_repos"])
+# these two refuse to run without a token
+NEED_A_TOKEN = ["list_my_repos", "search_code"]
+
+
+@pytest.mark.parametrize("tool", [t for t in TOOLS if t not in NEED_A_TOKEN])
 def test_without_a_token_no_authorization_header_is_sent(monkeypatch, tool):
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
     seen = answer_with(monkeypatch, status=404)

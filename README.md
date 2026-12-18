@@ -19,6 +19,8 @@ question -> local model (Ollama) -> MCP server (Python) -> GitHub REST API
 | `get_repository_details(owner, repo)` | description, language, stars, forks, open issues and pull requests together, license, topics, last push |
 | `list_issues(owner, repo, state="open", limit=10)` | issues newest first with state, author, assignees, labels, comment count and dates (pull requests left out), `state` is open, closed or all, `limit` 1 to 30 |
 | `get_commits(owner, repo, limit=10)` | latest commits with short hash, message, author and date, `limit` 1 to 30 |
+| `get_commit_details(owner, repo, ref=None, limit=30)` | one commit: full message, author, date, parents, added and deleted lines and the changed files with line counts (no diff text), `ref` is a hash, branch or tag, default the latest commit, `limit` 1 to 100 files |
+| `search_code(owner, repo, query, limit=10)` | searches the code of one repo for words, returns the matching file paths, default branch only, needs a token, `path:`, `language:` and `extension:` filters work, `limit` 1 to 30 |
 | `get_branches(owner, repo, limit=30, search=None)` | branches by name, `search` finds names containing some text, follows pages, `limit` 1 to 100 |
 | `search_issues(owner, repo, query, state="open", limit=10, sort="best_match")` | searches the issues of one repo, `state` is open, closed or all, `sort` is best_match, newest or updated |
 | `list_my_repos(limit=30, include_private=False)` | the repos owned by the token's account, needs a token |
@@ -39,7 +41,7 @@ question -> local model (Ollama) -> MCP server (Python) -> GitHub REST API
 All tools only read data. Errors (repo not found, rate limit, no connection, bad input) come back as a readable message instead of a crash.
 
 Two things are checked on purpose:
-- `search_issues` always searches the repo you named. Filters like `repo:`, `org:`, `user:` or `is:` inside the search text are refused, so a search can't be pointed somewhere else.
+- `search_issues` and `search_code` always search the repo you named. Filters like `repo:`, `org:`, `user:` or `is:` inside the search text are refused, so a search can't be pointed somewhere else.
 - Every tool checks its inputs before it sends anything: owner and repo must be plain names (`..` and `.` are refused, because they would change the address that is requested), limits must be real whole numbers in range, and `state`, `sort`, `path` and `ref` are checked too. `tests/test_all_tools.py` runs the same checks, the error cases and the token checks against every tool.
 - The token is only sent in the `Authorization` header to `api.github.com`, redirects are not followed, no tool writes anything, and error messages never contain the token.
 - `list_my_repos` leaves private repos out unless `include_private` is a real `true`. Text like `"yes"` is refused.
@@ -145,7 +147,7 @@ The tests use fake GitHub responses, so they don't need internet or a token.
 - `llama3.2:3b` is small. It usually picks the right tool, but it sometimes adds made-up arguments (`chat.py` filters those out), forgets optional ones, and its wording can be off, so check numbers that matter. `chat.py` has a line in its prompt that sends plain "latest issues" questions to `list_issues` and searches with words to `search_issues` with `sort=newest`. Without it the model called `search_issues` with an empty text, got an error and then invented an answer.
 - Sometimes the model writes a tool call as plain text instead of making it, often with a tool name it invented (for example `list_pull_requests`). It happened in about half of my runs of "List the open pull requests in ...", and much less with other wording like "Are there any open pull requests in ...?". Asking again or rewording works. An extra sentence in the prompt did not help.
 - Issue and branch lookups read at most 5 pages of 100 items. If nothing matches in that range, the result is empty, even if a match exists further on.
-- GitHub's search is limited to 30 requests a minute with a token and 10 without. `search_issues` uses one search per call and `get_issue_counts` uses two.
+- GitHub's search is limited to 30 requests a minute with a token and 10 without. `search_issues` uses one search per call and `get_issue_counts` uses two. Code search has its own, lower limit (about 10 a minute), only looks at the default branch and works only with a token.
 - First answer after starting Ollama is slow (about a minute) while the model loads into RAM.
 
 ## Troubleshooting

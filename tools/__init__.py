@@ -8,9 +8,9 @@ from collections.abc import Callable
 
 from mcp.server.mcpserver import MCPServer
 
-from tools import repositories
+from tools import issues, repositories
 
-TOOL_MODULES = (repositories,)
+TOOL_MODULES = (repositories, issues)
 
 # tool name -> function, for registration and for tests
 ALL_TOOLS: dict[str, Callable] = {fn.__name__: fn for module in TOOL_MODULES for fn in module.TOOLS}

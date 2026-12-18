@@ -3,6 +3,7 @@
 import asyncio
 
 import httpx
+from pydantic import BaseModel
 
 import github_client
 
@@ -17,8 +18,17 @@ def use_fake_github(monkeypatch, handler):
     monkeypatch.setattr(github_client.httpx, "AsyncClient", fake_client)
 
 
+def plain(value):
+    # tools return pydantic models, the tests compare plain dicts and lists
+    if isinstance(value, BaseModel):
+        return value.model_dump()
+    if isinstance(value, list):
+        return [plain(item) for item in value]
+    return value
+
+
 def run(coro):
-    return asyncio.run(coro)
+    return plain(asyncio.run(coro))
 
 
 def reply_with(items):

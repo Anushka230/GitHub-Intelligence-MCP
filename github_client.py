@@ -1,12 +1,36 @@
 import base64
+import functools
 import os
 import re
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import get_type_hints
 from urllib.parse import quote
 
 import httpx
 from dotenv import load_dotenv
+from pydantic import TypeAdapter, ValidationError
+
+from models import (
+    BranchRow,
+    ChangedFile,
+    CodeSearchResult,
+    CommitDetails,
+    CommitRow,
+    DirectoryListing,
+    FileContent,
+    IssueCounts,
+    IssueDetails,
+    IssueRow,
+    IssueSearchResult,
+    OldIssueRow,
+    PullRequestDetails,
+    PullRequestRow,
+    RepositoryDetails,
+    RepositoryLanguages,
+    RepositoryRow,
+    RepositorySearchResult,
+)
 
 # read .env from next to this file, so it works from any working folder
 load_dotenv(Path(__file__).parent / ".env")
@@ -79,6 +103,22 @@ class GitHubGone(GitHubError):
 
 class GitHubUnprocessable(GitHubError):
     pass
+
+
+def _typed(function):
+    # checks the result against the return type of the function (a model from models.py),
+    # so a tool can't return a shape that is not written down there
+    adapter = TypeAdapter(get_type_hints(function)["return"])
+
+    @functools.wraps(function)
+    async def wrapper(*args, **kwargs):
+        result = await function(*args, **kwargs)
+        try:
+            return adapter.validate_python(result)
+        except ValidationError as exc:
+            raise GitHubError("GitHub sent data in a form this tool does not know.") from exc
+
+    return wrapper
 
 
 def _is_plain_name(value) -> bool:
@@ -236,7 +276,8 @@ async def _collect_issues(owner: str, repo: str, params: dict, limit: int, stop_
     return issues[:limit]
 
 
-async def list_issues(owner: str, repo: str, state: str = "open", limit: int = 10) -> list[dict]:
+@_typed
+async def list_issues(owner: str, repo: str, state: str = "open", limit: int = 10) -> list[IssueRow]:
     _check_names(owner, repo)
     state_key = _check_state(state)
     _check_limit(limit, MAX_ISSUES)
@@ -244,7 +285,8 @@ async def list_issues(owner: str, repo: str, state: str = "open", limit: int = 1
     return [_issue_row(issue) for issue in issues]
 
 
-async def get_issues_by_label(owner: str, repo: str, label: str, state: str = "open", limit: int = 10) -> list[dict]:
+@_typed
+async def get_issues_by_label(owner: str, repo: str, label: str, state: str = "open", limit: int = 10) -> list[IssueRow]:
     _check_names(owner, repo)
     label_text = _check_label(label)
     state_key = _check_state(state)
@@ -253,9 +295,10 @@ async def get_issues_by_label(owner: str, repo: str, label: str, state: str = "o
     return [_issue_row(issue) for issue in issues]
 
 
+@_typed
 async def get_issues_by_assignee(
     owner: str, repo: str, assignee: str, state: str = "open", limit: int = 10
-) -> list[dict]:
+) -> list[IssueRow]:
     _check_names(owner, repo)
     login = _check_assignee(assignee)
     state_key = _check_state(state)
@@ -264,7 +307,8 @@ async def get_issues_by_assignee(
     return [_issue_row(issue) for issue in issues]
 
 
-async def get_old_issues(owner: str, repo: str, days: int = 90, limit: int = 10) -> list[dict]:
+@_typed
+async def get_old_issues(owner: str, repo: str, days: int = 90, limit: int = 10) -> list[OldIssueRow]:
     _check_names(owner, repo)
     _check_days(days)
     _check_limit(limit, MAX_ISSUES)
@@ -306,7 +350,8 @@ async def _collect_repos(path: str, params: dict, limit: int, show_private: bool
     return found[:limit]
 
 
-async def list_my_repos(limit: int = 30, include_private: bool = False) -> list[dict]:
+@_typed
+async def list_my_repos(limit: int = 30, include_private: bool = False) -> list[RepositoryRow]:
     _check_limit(limit, MAX_REPOS)
     # "my repos" means the owner of the token, so there has to be one
     if not os.environ.get("GITHUB_TOKEN", "").strip():
@@ -322,7 +367,8 @@ async def list_my_repos(limit: int = 30, include_private: bool = False) -> list[
     return await _collect_repos("/user/repos", params, limit, show_private)
 
 
-async def get_repositories(owner: str, limit: int = 30, sort: str = "updated") -> list[dict]:
+@_typed
+async def get_repositories(owner: str, limit: int = 30, sort: str = "updated") -> list[RepositoryRow]:
     _check_owner(owner)
     _check_limit(limit, MAX_REPOS)
     sort_key = sort.strip().lower() if isinstance(sort, str) else ""
@@ -335,7 +381,8 @@ async def get_repositories(owner: str, limit: int = 30, sort: str = "updated") -
     return await _collect_repos(f"/users/{owner}/repos", params, limit, show_private=False, owner=owner)
 
 
-async def search_repositories(query: str, sort: str = "best_match", limit: int = 10) -> dict:
+@_typed
+async def search_repositories(query: str, sort: str = "best_match", limit: int = 10) -> RepositorySearchResult:
     _check_limit(limit, MAX_SEARCH_RESULTS)
     sort_key = sort.strip().lower() if isinstance(sort, str) else ""
     if sort_key not in REPO_SEARCH_SORTS:
@@ -370,7 +417,8 @@ async def search_repositories(query: str, sort: str = "best_match", limit: int =
     }
 
 
-async def get_repository_languages(owner: str, repo: str) -> dict:
+@_typed
+async def get_repository_languages(owner: str, repo: str) -> RepositoryLanguages:
     _check_names(owner, repo)
     data = await _get_json(f"/repos/{owner}/{repo}/languages", owner, repo)
     total = sum(data.values())
@@ -381,6 +429,7 @@ async def get_repository_languages(owner: str, repo: str) -> dict:
     return {"repository": f"{owner}/{repo}", "total_bytes": total, "languages": languages}
 
 
+@_typed
 async def search_issues(
     owner: str,
     repo: str,
@@ -388,7 +437,7 @@ async def search_issues(
     state: str = "open",
     limit: int = 10,
     sort: str = "best_match",
-) -> dict:
+) -> IssueSearchResult:
     # owner and repo go straight into the search text, so they must be plain names
     _check_names(owner, repo)
     if state not in ("open", "closed", "all"):
@@ -433,7 +482,8 @@ async def search_issues(
     }
 
 
-async def get_commits(owner: str, repo: str, limit: int = 10) -> list[dict]:
+@_typed
+async def get_commits(owner: str, repo: str, limit: int = 10) -> list[CommitRow]:
     _check_names(owner, repo)
     _check_limit(limit, MAX_COMMITS)
 
@@ -454,7 +504,8 @@ async def get_commits(owner: str, repo: str, limit: int = 10) -> list[dict]:
     ]
 
 
-async def get_commit_details(owner: str, repo: str, ref: str | None = None, limit: int = 30) -> dict:
+@_typed
+async def get_commit_details(owner: str, repo: str, ref: str | None = None, limit: int = 30) -> CommitDetails:
     _check_names(owner, repo)
     ref = _clean_ref(ref) or "HEAD"
     _check_limit(limit, MAX_COMMIT_FILES)
@@ -489,7 +540,8 @@ async def get_commit_details(owner: str, repo: str, ref: str | None = None, limi
     }
 
 
-async def search_code(owner: str, repo: str, query: str, limit: int = 10) -> dict:
+@_typed
+async def search_code(owner: str, repo: str, query: str, limit: int = 10) -> CodeSearchResult:
     _check_names(owner, repo)
     _check_limit(limit, MAX_SEARCH_RESULTS)
     text = query.strip() if isinstance(query, str) else ""
@@ -518,9 +570,10 @@ async def search_code(owner: str, repo: str, query: str, limit: int = 10) -> dic
     }
 
 
+@_typed
 async def get_branches(
     owner: str, repo: str, limit: int = 30, search: str | None = None
-) -> list[dict]:
+) -> list[BranchRow]:
     _check_names(owner, repo)
     _check_limit(limit, MAX_BRANCHES)
 
@@ -551,7 +604,8 @@ async def get_branches(
     return found[:limit]
 
 
-async def get_repository_details(owner: str, repo: str) -> dict:
+@_typed
+async def get_repository_details(owner: str, repo: str) -> RepositoryDetails:
     _check_names(owner, repo)
     data = await _get_json(f"/repos/{owner}/{repo}", owner, repo)
     license_info = data.get("license") or {}
@@ -588,7 +642,8 @@ async def _count_issues(owner: str, repo: str, state: str) -> int:
     return data["total_count"]
 
 
-async def get_issue_counts(owner: str, repo: str) -> dict:
+@_typed
+async def get_issue_counts(owner: str, repo: str) -> IssueCounts:
     # owner and repo go straight into the search text, so they must be plain names
     _check_names(owner, repo)
 
@@ -647,7 +702,8 @@ async def _get_or_explain(
         raise GitHubError(unprocessable) from None
 
 
-async def get_issue_details(owner: str, repo: str, number: int) -> dict:
+@_typed
+async def get_issue_details(owner: str, repo: str, number: int) -> IssueDetails:
     _check_names(owner, repo)
     _check_number(number)
 
@@ -691,7 +747,8 @@ def _pull_request_state(pr: dict) -> str:
     return "merged" if pr.get("merged_at") else "closed"
 
 
-async def get_pull_requests(owner: str, repo: str, state: str = "open", limit: int = 10) -> list[dict]:
+@_typed
+async def get_pull_requests(owner: str, repo: str, state: str = "open", limit: int = 10) -> list[PullRequestRow]:
     _check_names(owner, repo)
     # GitHub answers 200 and ignores a state it does not know, so check it here
     state_key = state.strip().lower() if isinstance(state, str) else ""
@@ -739,7 +796,8 @@ def _changed_file_row(item: dict) -> dict:
     }
 
 
-async def get_pull_request_details(owner: str, repo: str, number: int) -> dict:
+@_typed
+async def get_pull_request_details(owner: str, repo: str, number: int) -> PullRequestDetails:
     _check_names(owner, repo)
     _check_number(number)
     pr = await _get_or_explain(
@@ -786,7 +844,8 @@ async def get_pull_request_details(owner: str, repo: str, number: int) -> dict:
     }
 
 
-async def get_pull_request_files(owner: str, repo: str, number: int, limit: int = 30) -> list[dict]:
+@_typed
+async def get_pull_request_files(owner: str, repo: str, number: int, limit: int = 30) -> list[ChangedFile]:
     _check_names(owner, repo)
     _check_number(number)
     _check_limit(limit, MAX_PR_FILES)
@@ -862,7 +921,8 @@ def _directory_result(items: list, path: str) -> dict:
     }
 
 
-async def get_file_content(owner: str, repo: str, path: str = "", ref: str | None = None) -> dict:
+@_typed
+async def get_file_content(owner: str, repo: str, path: str = "", ref: str | None = None) -> FileContent | DirectoryListing:
     _check_names(owner, repo)
     path = _clean_path(path)
     ref = _clean_ref(ref)

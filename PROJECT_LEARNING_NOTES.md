@@ -810,6 +810,31 @@ Learned:
 
 Commands: `git switch -c`, `python -m pytest -q`
 
+## Session 43: typed results with Pydantic
+
+The Phase 4 brief asks for typed request and response structures. Until now every tool returned plain dicts, so the shape of an answer was only visible by reading the code that builds it.
+
+What I did:
+- New `models.py`: one Pydantic model per kind of answer (`RepositoryDetails`, `IssueRow`, `PullRequestDetails`, `CommitDetails`, `FileContent`, `DirectoryListing`, ... 25 classes). Every field is required (a value can still be `None`), and a field that is not listed is an error (`extra="forbid"`). Pull request state is a `Literal` of `open`, `merged`, `closed`.
+- `github_client.py`: a small `@_typed` decorator on each of the 20 tool functions. It reads the return annotation of the function and checks the result against it. The code that maps GitHub's JSON to our fields did not change, only the return types did. If the data does not fit, the tool says "GitHub sent data in a form this tool does not know." and not a pydantic traceback (only `ToolError` messages reach the model).
+- `server.py`: the tools return the same models, so the MCP layer now publishes an output schema for each tool. Before, only the tools that returned a list had one (11 of 21), now all 21 have one, and none of them is "an object with anything in it".
+- `requirements.txt`: `pydantic>=2.0`. It came in through `mcp` before, now the code imports it directly, so it is written down.
+
+What did not change: the text a tool sends back is the same JSON as before (I compared the old and the new code on five tools), so `chat.py` and the model see no difference. The 1577 existing tests passed with one change: the test helper `run()` turns models back into plain dicts, so the old comparisons still work.
+
+Request types: the arguments are still checked by my own functions (`_check_limit`, `_check_names`, ...) and not by `Field(ge=1, le=30)`. The tests and the README promise exact messages like "limit must be between 1 and 30", and Pydantic would give its own text, so I kept one place for the rules. The MCP layer already reads the Python type hints of the arguments.
+
+Tests: `tests/test_models.py`, 67 new ones. Every client tool has the decorator and a model return type, every server tool publishes a schema made from a model, and client and server use the same model for each tool. A model rejects unknown and missing fields. A wrong-shaped answer becomes a `GitHubError`. I broke the typing 10 ways on purpose (decorator removed from three tools, annotation changed back to `dict` in client and in server, a union reduced to one type, `extra="allow"`, a `Literal` loosened, a made-up required field, and the error wrapper removed) and all were caught. 1644 tests pass.
+
+Local model: still not tried with the new tools (no memory for Ollama). Because the tool text is unchanged this change cannot break it, but the questions for the new tools are still open.
+
+Learned:
+- A decorator that reads the return annotation keeps the type in one place. The annotation is the documentation, and the check cannot drift from it.
+- With `extra="forbid"` and required fields, the model fails loudly when GitHub changes its answer, which beats a silently missing field.
+- Check the output of the old and the new code side by side before you say a refactor changed nothing.
+
+Commands: `git switch -c`, `python -m pytest -q`, `git stash`
+
 ## Next
 
-Run the local model questions for all new tools when memory is free, then decide about typed results (Pydantic) for the tool answers. After that a last review of Phase 4 against the new brief.
+Run the local model questions for all the new tools when memory is free. Then the last review of Phase 4 against the new brief (19 tools, pagination, rate limits, secondary rate limits, timeouts, token not in logs).

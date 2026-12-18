@@ -135,6 +135,7 @@ The tests use fake GitHub responses, so they don't need internet or a token.
 |---|---|
 | `server.py` | the MCP server and its tools |
 | `github_client.py` | calls the GitHub API, handles errors, pagination and input checks |
+| `models.py` | the Pydantic model of every tool result, the client checks its answers against them and the server publishes them as the output schema of each tool |
 | `chat.py` | connects the Ollama model to the tools |
 | `tests/` | pytest tests |
 | `learning/` | seven small scripts I wrote to learn the GitHub REST API before using it in the server |

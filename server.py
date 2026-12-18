@@ -3,6 +3,26 @@ from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import StrictBool
 
 import github_client
+from models import (
+    BranchRow,
+    ChangedFile,
+    CodeSearchResult,
+    CommitDetails,
+    CommitRow,
+    DirectoryListing,
+    FileContent,
+    IssueCounts,
+    IssueDetails,
+    IssueRow,
+    IssueSearchResult,
+    OldIssueRow,
+    PullRequestDetails,
+    PullRequestRow,
+    RepositoryDetails,
+    RepositoryLanguages,
+    RepositoryRow,
+    RepositorySearchResult,
+)
 
 mcp = MCPServer("github-intelligence")
 
@@ -14,7 +34,7 @@ def hello(name: str) -> str:
 
 
 @mcp.tool()
-async def get_repository_details(owner: str, repo: str) -> dict:
+async def get_repository_details(owner: str, repo: str) -> RepositoryDetails:
     """Get the details of one GitHub repository: description, language,
     stars, forks, license, topics, default branch and last push date.
 
@@ -32,7 +52,7 @@ async def get_repository_details(owner: str, repo: str) -> dict:
 
 
 @mcp.tool()
-async def search_repositories(query: str, sort: str = "best_match", limit: int = 10) -> dict:
+async def search_repositories(query: str, sort: str = "best_match", limit: int = 10) -> RepositorySearchResult:
     """Search public GitHub repositories by words. Returns total_count (all
     matches) and repositories (the first `limit` of them) with full name,
     description, language, stars, forks and last update.
@@ -52,7 +72,7 @@ async def search_repositories(query: str, sort: str = "best_match", limit: int =
 
 
 @mcp.tool()
-async def get_repository_languages(owner: str, repo: str) -> dict:
+async def get_repository_languages(owner: str, repo: str) -> RepositoryLanguages:
     """Get the programming languages used in a GitHub repository, biggest
     first, each with the number of bytes of code and its share in percent.
 
@@ -66,7 +86,7 @@ async def get_repository_languages(owner: str, repo: str) -> dict:
 
 
 @mcp.tool()
-async def list_issues(owner: str, repo: str, state: str = "open", limit: int = 10) -> list[dict]:
+async def list_issues(owner: str, repo: str, state: str = "open", limit: int = 10) -> list[IssueRow]:
     """List the issues of a GitHub repository, newest first (pull requests are
     not included). Each issue has its number, title, state, author, labels,
     comment count and dates.
@@ -86,7 +106,7 @@ async def list_issues(owner: str, repo: str, state: str = "open", limit: int = 1
 
 
 @mcp.tool()
-async def get_issues_by_label(owner: str, repo: str, label: str, state: str = "open", limit: int = 10) -> list[dict]:
+async def get_issues_by_label(owner: str, repo: str, label: str, state: str = "open", limit: int = 10) -> list[IssueRow]:
     """List the issues of a GitHub repository that have one label, newest
     first (pull requests are not included).
 
@@ -105,7 +125,7 @@ async def get_issues_by_label(owner: str, repo: str, label: str, state: str = "o
 @mcp.tool()
 async def get_issues_by_assignee(
     owner: str, repo: str, assignee: str, state: str = "open", limit: int = 10
-) -> list[dict]:
+) -> list[IssueRow]:
     """List the issues of a GitHub repository that are assigned to one person,
     newest first (pull requests are not included).
 
@@ -122,7 +142,7 @@ async def get_issues_by_assignee(
 
 
 @mcp.tool()
-async def get_old_issues(owner: str, repo: str, days: int = 90, limit: int = 10) -> list[dict]:
+async def get_old_issues(owner: str, repo: str, days: int = 90, limit: int = 10) -> list[OldIssueRow]:
     """List the open issues of a GitHub repository that were created at least
     `days` days ago, the oldest first (pull requests are not included). Each
     issue also has age_days. Use it to find old, forgotten issues.
@@ -139,7 +159,7 @@ async def get_old_issues(owner: str, repo: str, days: int = 90, limit: int = 10)
 
 
 @mcp.tool()
-async def get_commits(owner: str, repo: str, limit: int = 10) -> list[dict]:
+async def get_commits(owner: str, repo: str, limit: int = 10) -> list[CommitRow]:
     """List the most recent commits of a public GitHub repository, newest first.
 
     Each commit has a short hash, the first line of its message, the author's
@@ -156,7 +176,7 @@ async def get_commits(owner: str, repo: str, limit: int = 10) -> list[dict]:
 
 
 @mcp.tool()
-async def get_commit_details(owner: str, repo: str, ref: str | None = None, limit: int = 30) -> dict:
+async def get_commit_details(owner: str, repo: str, ref: str | None = None, limit: int = 30) -> CommitDetails:
     """Get one commit of a GitHub repository: full message, author, date,
     number of parents (2 or more is a merge), added and deleted lines, and the
     files it changed with status and line counts. The code changes themselves
@@ -176,7 +196,7 @@ async def get_commit_details(owner: str, repo: str, ref: str | None = None, limi
 
 
 @mcp.tool()
-async def search_code(owner: str, repo: str, query: str, limit: int = 10) -> dict:
+async def search_code(owner: str, repo: str, query: str, limit: int = 10) -> CodeSearchResult:
     """Search the code of one GitHub repository for words. Returns total_count
     (all matching files), incomplete_results (true when GitHub gave only part
     of them) and results (the first `limit` files: path, name and link).
@@ -200,7 +220,7 @@ async def search_code(owner: str, repo: str, query: str, limit: int = 10) -> dic
 @mcp.tool()
 async def get_branches(
     owner: str, repo: str, limit: int = 30, search: str | None = None
-) -> list[dict]:
+) -> list[BranchRow]:
     """List the branches of a public GitHub repository, in alphabetical order.
 
     Each branch has its name, whether it is protected, and the short hash of
@@ -226,7 +246,7 @@ async def search_issues(
     state: str = "open",
     limit: int = 10,
     sort: str = "best_match",
-) -> dict:
+) -> IssueSearchResult:
     """Search the issues (not pull requests) of one public GitHub repository.
 
     Returns total_count (all matches) and issues (the first `limit` of them,
@@ -250,7 +270,7 @@ async def search_issues(
 
 
 @mcp.tool()
-async def list_my_repos(limit: int = 30, include_private: StrictBool = False) -> list[dict]:
+async def list_my_repos(limit: int = 30, include_private: StrictBool = False) -> list[RepositoryRow]:
     """List the GitHub repositories owned by the user of this server (the owner
     of the GITHUB_TOKEN), most recently updated first.
 
@@ -270,7 +290,7 @@ async def list_my_repos(limit: int = 30, include_private: StrictBool = False) ->
 
 
 @mcp.tool()
-async def get_repositories(owner: str, limit: int = 30, sort: str = "updated") -> list[dict]:
+async def get_repositories(owner: str, limit: int = 30, sort: str = "updated") -> list[RepositoryRow]:
     """List the public repositories of any GitHub user or organization.
 
     Use list_my_repos instead when the user asks about their OWN repositories.
@@ -289,7 +309,7 @@ async def get_repositories(owner: str, limit: int = 30, sort: str = "updated") -
 
 
 @mcp.tool()
-async def get_issue_counts(owner: str, repo: str) -> dict:
+async def get_issue_counts(owner: str, repo: str) -> IssueCounts:
     """Count the issues of a repository: how many are open, how many are closed
     and the total.
 
@@ -307,7 +327,7 @@ async def get_issue_counts(owner: str, repo: str) -> dict:
 
 
 @mcp.tool()
-async def get_issue_details(owner: str, repo: str, number: int) -> dict:
+async def get_issue_details(owner: str, repo: str, number: int) -> IssueDetails:
     """Get the full details of ONE issue by its number: title, state, author,
     labels, assignees, milestone, number of comments, dates and the text
     (long text is cut, body_truncated says so).
@@ -325,7 +345,7 @@ async def get_issue_details(owner: str, repo: str, number: int) -> dict:
 
 
 @mcp.tool()
-async def get_pull_request_details(owner: str, repo: str, number: int) -> dict:
+async def get_pull_request_details(owner: str, repo: str, number: int) -> PullRequestDetails:
     """Get one pull request of a GitHub repository: state (open, merged or
     closed), draft flag, author, head and base branch, labels, assignees,
     requested reviewers, milestone, whether it can be merged, number of
@@ -346,7 +366,7 @@ async def get_pull_request_details(owner: str, repo: str, number: int) -> dict:
 
 
 @mcp.tool()
-async def get_pull_request_files(owner: str, repo: str, number: int, limit: int = 30) -> list[dict]:
+async def get_pull_request_files(owner: str, repo: str, number: int, limit: int = 30) -> list[ChangedFile]:
     """List the files changed by one pull request, each with its status
     (added, modified, removed, renamed), added lines, deleted lines and the
     old name for a renamed file. The code changes themselves are not shown.
@@ -363,7 +383,7 @@ async def get_pull_request_files(owner: str, repo: str, number: int, limit: int 
 
 
 @mcp.tool()
-async def get_pull_requests(owner: str, repo: str, state: str = "open", limit: int = 10) -> list[dict]:
+async def get_pull_requests(owner: str, repo: str, state: str = "open", limit: int = 10) -> list[PullRequestRow]:
     """List the pull requests of a repository, newest first.
 
     Each pull request has its number, title, state (open, merged or closed
@@ -382,7 +402,7 @@ async def get_pull_requests(owner: str, repo: str, state: str = "open", limit: i
 
 
 @mcp.tool()
-async def get_file_content(owner: str, repo: str, path: str = "", ref: str | None = None) -> dict:
+async def get_file_content(owner: str, repo: str, path: str = "", ref: str | None = None) -> FileContent | DirectoryListing:
     """Read a text file from a repository, or list the files of a folder.
 
     For a file you get its text (long files are cut, truncated says so) and its

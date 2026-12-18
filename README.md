@@ -38,7 +38,7 @@ question -> local model (Ollama) -> MCP server (Python) -> GitHub REST API
 | `get_file_content(owner, repo, path="", ref=None)` | the text of a file (cut at 6000 characters) or the entries of a folder, empty `path` lists the top folder, `ref` is a branch, tag or commit, binary files and files over 1 MB are refused |
 | `hello(name)` | just checks that the server is running |
 
-All tools only read data. Errors (repo not found, rate limit, no connection, bad input) come back as a readable message instead of a crash. [docs/tools.md](docs/tools.md) lists every tool with its arguments, defaults and result fields, it is generated from the server itself.
+All tools only read data. Errors (repo not found, rate limit, no connection, bad input) come back as a readable message instead of a crash. [docs/api-documentation/tools.md](docs/api-documentation/tools.md) lists every tool with its arguments, defaults and result fields, it is generated from the server itself.
 
 Two things are checked on purpose:
 - `search_issues` and `search_code` always search the repo you named. Filters like `repo:`, `org:`, `user:` or `is:` inside the search text are refused, so a search can't be pointed somewhere else.
@@ -138,7 +138,7 @@ The tests use fake GitHub responses, so they don't need internet or a token.
 | `github_client.py` | calls the GitHub API, handles errors, pagination and input checks |
 | `models.py` | the Pydantic model of every tool result, the client checks its answers against them and the server publishes them as the output schema of each tool |
 | `chat.py` | connects the Ollama model to the tools |
-| `docs/tools.md` | every tool with arguments and result fields, made by `scripts/generate_tool_docs.py` (a test fails if it is out of date) |
+| `docs/api-documentation/tools.md` | every tool with arguments and result fields, made by `scripts/generate_tool_docs.py` (a test fails if it is out of date) |
 | `tests/` | pytest tests |
 | `learning/` | seven small scripts I wrote to learn the GitHub REST API before using it in the server |
 | `mcp_learning/` | a tiny calculator MCP server and clients, over stdio and over HTTP, plus a script that sends the raw messages |

@@ -1,4 +1,4 @@
-"""Writes docs/tools.md from the tools the MCP server really registers.
+"""Writes docs/api-documentation/tools.md from the tools the MCP server really registers.
 
 Run it from the project folder after changing a tool:
 
@@ -19,7 +19,7 @@ from mcp import Client  # noqa: E402
 
 import server  # noqa: E402
 
-OUTPUT = ROOT / "docs" / "tools.md"
+OUTPUT = ROOT / "docs" / "api-documentation" / "tools.md"
 
 GROUPS = {
     "Repositories": ["get_repositories", "get_repository_details", "search_repositories", "get_repository_languages"],

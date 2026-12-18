@@ -835,6 +835,26 @@ Learned:
 
 Commands: `git switch -c`, `python -m pytest -q`, `git stash`
 
+## Session 44: rate limits, tools package, documentation
+
+Phase 4 check against the brief: all 19 requested tools already existed, so I audited instead of rebuilding.
+
+What I did:
+- `github_client.py`: a 403 or 429 is now one of three things: primary limit (message has the reset time), secondary limit (retry-after seconds) or a plain permission refusal. Header values are checked to be whole numbers first. Tests in `tests/test_rate_limits.py` (PR #1).
+- `docs/api-documentation/tools.md`: generated from the registered tools by `scripts/generate_tool_docs.py`, a test fails when it is out of date (PR #1).
+- `server.py` split into `tools/repositories.py`, `issues.py`, `pull_requests.py` and `code.py`. `tools/errors.py` has one `tool_errors` decorator instead of the same try/except in 20 tools (PR #2).
+- Token audit: no logging anywhere, the token only goes into the Authorization header, and existing tests check it is not in any error message. Nothing to fix.
+- New: `CHANGELOG.md`, `docs/architecture/overview.md`, `docs/api-documentation/README.md`.
+
+Tests: 1679 pass after every step.
+
+Learned:
+- `functools.wraps` keeps the signature and return annotation, so MCP still builds the same input and output schema from a wrapped function.
+- The generated docs test is a cheap proof that a refactor did not change what the model sees.
+- Stacked pull requests: the second PR targets the first branch so its diff shows only its own change.
+
+Commands: `git switch -c`, `gh pr create --base`
+
 ## Next
 
 Run the local model questions for all the new tools when memory is free. Then the last review of Phase 4 against the new brief (19 tools, pagination, rate limits, secondary rate limits, timeouts, token not in logs).

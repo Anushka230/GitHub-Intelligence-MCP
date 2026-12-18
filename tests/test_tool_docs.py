@@ -1,4 +1,4 @@
-# docs/tools.md is generated from the registered tools, it must not fall behind
+# docs/api-documentation/tools.md is generated from the registered tools, it must not fall behind
 
 import importlib.util
 from pathlib import Path
@@ -17,7 +17,7 @@ def generator():
 
 
 def test_the_tool_docs_match_the_registered_tools(generator):
-    written = (ROOT / "docs" / "tools.md").read_text(encoding="utf-8").replace("\r\n", "\n")
+    written = (ROOT / "docs" / "api-documentation" / "tools.md").read_text(encoding="utf-8").replace("\r\n", "\n")
 
     assert written == generator.build(), "run: python scripts/generate_tool_docs.py"
 

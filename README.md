@@ -163,8 +163,9 @@ The tests use fake GitHub responses, so they don't need internet or a token.
 | `Ollama took too long to answer` | On a CPU the model can take a minute to load into RAM on the first question. Ask again, and close other heavy programs if it keeps happening. |
 | `GitHub rejected the token (401)` | The token in `.env` is wrong, expired or was revoked. Create a new one and replace the line in `.env`. |
 | `list_my_repos needs a GITHUB_TOKEN in the .env file.` | That tool only works with a token, see "GitHub token" above. |
-| `GitHub rate limit reached` | 60 requests an hour without a token. Wait, or add a token for 5000 an hour. |
-| `GitHub refused the request (403)` | The token has no access to that repository. Check the token's repository access and permissions. |
+| `GitHub rate limit reached` | 60 requests an hour without a token, 5000 with one. The message says when it resets, or how many seconds to wait. Add a token if you have none. |
+| `GitHub's secondary rate limit was hit` | Too many requests in a short time, even with requests left for the hour. Wait the seconds the message gives, then ask again. |
+| `GitHub refused the request (403)` | The token has no access to that repository, or lacks a permission. Check the token's repository access and permissions. |
 | `Repository '...' was not found` | The name is misspelled, or the repo is private and the token cannot see it. |
 | `Issue #N was not found in owner/repo` | There is no issue with that number. If the repo itself were missing the message would say so. |
 | `Issue #N in owner/repo was deleted or moved` | GitHub answered 410 Gone, the issue was deleted or transferred to another repo. |

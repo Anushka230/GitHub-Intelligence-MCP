@@ -12,6 +12,7 @@ from pydantic import BaseModel, ValidationError
 import github_client
 import models
 import server
+import tools
 from fake_github import reply_with, run, use_fake_github
 from test_all_tools import TOOLS
 
@@ -60,7 +61,7 @@ def test_every_server_tool_publishes_a_schema_made_from_a_model(name):
 @pytest.mark.parametrize("name", CLIENT_TOOLS)
 def test_server_and_client_use_the_same_model_for_each_tool(name):
     client_models = model_classes_in(typing.get_type_hints(getattr(github_client, name))["return"])
-    server_models = model_classes_in(typing.get_type_hints(getattr(server, name))["return"])
+    server_models = model_classes_in(typing.get_type_hints(tools.ALL_TOOLS.get(name) or getattr(server, name))["return"])
 
     assert client_models == server_models
 

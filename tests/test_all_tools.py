@@ -24,6 +24,8 @@ TOOLS = {
     "get_issue_counts": {"owner": "octo", "repo": "demo"},
     "get_issue_details": {"owner": "octo", "repo": "demo", "number": 1},
     "get_pull_requests": {"owner": "octo", "repo": "demo"},
+    "get_pull_request_details": {"owner": "octo", "repo": "demo", "number": 1},
+    "get_pull_request_files": {"owner": "octo", "repo": "demo", "number": 1},
     "get_file_content": {"owner": "octo", "repo": "demo", "path": "a.txt"},
     "get_issues_by_label": {"owner": "octo", "repo": "demo", "label": "bug"},
     "get_issues_by_assignee": {"owner": "octo", "repo": "demo", "assignee": "bob"},
@@ -141,7 +143,8 @@ def test_real_looking_names_are_still_accepted(monkeypatch, name):
 
 WITH_LIMIT = ["list_issues", "get_commits", "get_branches", "search_issues",
               "get_pull_requests", "get_repositories", "list_my_repos", "search_repositories",
-              "get_issues_by_label", "get_issues_by_assignee", "get_old_issues"]
+              "get_issues_by_label", "get_issues_by_assignee", "get_old_issues",
+              "get_pull_request_files"]
 
 
 @pytest.mark.parametrize("tool", WITH_LIMIT)

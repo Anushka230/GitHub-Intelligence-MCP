@@ -773,6 +773,24 @@ Learned:
 
 Commands: `git switch -c`, `python -m pytest -q`
 
+## Session 41: pull request tools (Phase 4, group 3)
+
+- `get_pull_request_details(owner, repo, number)`: reads `/pulls/{number}`. It has what the list does not: requested reviewers, `mergeable` (can be null while GitHub is still working it out, so I do not turn it into false), number of commits, added and deleted lines, changed files, comment counts, who merged it, and the text cut at 2000 characters. State is open, merged or closed, same rule as in `get_pull_requests`. A pull request from a deleted fork has no head repository, so `head_repo` can be null.
+- `get_pull_request_files(owner, repo, number, limit=30)`: reads `/pulls/{number}/files`, one request with `per_page=limit` (up to 100). Each file has status, added and deleted lines and the old name when renamed. I left out the diff text (`patch`): it is large and the small model cannot use it. A later tool could add it for one file.
+- A missing number gives a 404, same as a missing repo, so both tools look at the repo once to say which one is missing. The message for a missing pull request also points to `get_issue_details`, because people mix up the two numbers.
+
+Three things were the same in `get_issue_details`, so they moved into helpers used by both: `_check_number`, `_cut_text` and `_get_or_explain` (the 404/410 explanation). The old issue tests did not change and still pass.
+
+Tests: 30 new ones in `tests/test_pull_request_tools.py`, written first, and both tools are in the all-tools audit (1420 tests pass). I broke the new code 15 ways on purpose and all were caught on the first try. Live calls through an MCP client worked on a merged pull request, an issue number given as a pull request, a number that does not exist and a missing repo.
+
+Local model: still could not load (out of memory, Docker's VM and Chrome use the RAM), so groups 1 to 3 are not tried with it yet.
+
+Learned:
+- Two tools that look the same up in the same way are the moment to make a helper, not the third time.
+- The pull request list and the single pull request return different fields, so read the single one too.
+
+Commands: `git switch -c`, `python -m pytest -q`
+
 ## Next
 
-Group 3, the pull request tools: `get_pull_request_details`, `get_pull_request_files`. After that `get_commit_details` and `search_code`. Also: the local model questions for groups 1 and 2, when memory is free.
+Group 4, code and activity tools: `get_commit_details` and `search_code`. Then the typed (Pydantic) results and the local model questions for all new tools, when memory is free.

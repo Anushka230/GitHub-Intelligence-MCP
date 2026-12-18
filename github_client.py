@@ -27,6 +27,7 @@ MAX_NAME_CHARS = 100
 MAX_LABEL_CHARS = 100
 MAX_DAYS = 3650
 MAX_QUERY_CHARS = 256  # GitHub refuses longer search text
+MAX_PR_FILES = 100
 MAX_BODY_CHARS = 2000  # longer issue texts are cut, a small model can't use more
 
 # what each sort name adds to the request (best match is GitHub's default)
@@ -539,29 +540,51 @@ async def get_issue_counts(owner: str, repo: str) -> dict:
     }
 
 
-async def get_issue_details(owner: str, repo: str, number: int) -> dict:
-    _check_names(owner, repo)
-    # bool is a kind of int in Python, True would otherwise pass as issue number 1
+def _check_number(number) -> None:
+    # bool is a kind of int in Python, True would otherwise pass as number 1
     if not isinstance(number, int) or isinstance(number, bool) or number < 1:
         raise GitHubError("number must be a whole number of 1 or more.")
 
+
+def _cut_text(text: str | None) -> tuple[str | None, bool]:
+    # long texts are cut, a small model can't use more
+    if text is not None and len(text) > MAX_BODY_CHARS:
+        return text[:MAX_BODY_CHARS], True
+    return text, False
+
+
+async def _get_or_explain(
+    path: str, owner: str, repo: str, missing: str, gone: str | None = None, params: dict | None = None
+):
+    # GitHub answers 404 for a missing item and for a missing repo, so look which one it is
     try:
-        issue = await _get_json(f"/repos/{owner}/{repo}/issues/{number}", owner, repo)
+        return await _get_json(path, owner, repo, params=params)
     except GitHubNotFound:
-        # GitHub answers 404 for a missing issue and for a missing repo, look which one it is
         await _get_json(f"/repos/{owner}/{repo}", owner, repo)
-        raise GitHubError(f"Issue #{number} was not found in {owner}/{repo}.") from None
+        raise GitHubError(missing) from None
     except GitHubGone:
-        raise GitHubError(f"Issue #{number} in {owner}/{repo} was deleted or moved.") from None
+        if gone is None:
+            raise
+        raise GitHubError(gone) from None
+
+
+async def get_issue_details(owner: str, repo: str, number: int) -> dict:
+    _check_names(owner, repo)
+    _check_number(number)
+
+    issue = await _get_or_explain(
+        f"/repos/{owner}/{repo}/issues/{number}",
+        owner,
+        repo,
+        missing=f"Issue #{number} was not found in {owner}/{repo}.",
+        gone=f"Issue #{number} in {owner}/{repo} was deleted or moved.",
+    )
 
     # this endpoint also answers for pull requests, they have a pull_request key
     if "pull_request" in issue:
         raise GitHubError(f"#{number} in {owner}/{repo} is a pull request, not an issue.")
 
-    body = issue.get("body")
-    truncated = body is not None and len(body) > MAX_BODY_CHARS
-    if truncated:
-        body = body[:MAX_BODY_CHARS]
+    body, truncated = _cut_text(issue.get("body"))
 
     return {
         "number": issue["number"],
@@ -622,6 +645,78 @@ async def get_pull_requests(owner: str, repo: str, state: str = "open", limit: i
             "url": pr["html_url"],
         }
         for pr in items[:limit]
+    ]
+
+
+async def get_pull_request_details(owner: str, repo: str, number: int) -> dict:
+    _check_names(owner, repo)
+    _check_number(number)
+    pr = await _get_or_explain(
+        f"/repos/{owner}/{repo}/pulls/{number}",
+        owner,
+        repo,
+        missing=(
+            f"Pull request #{number} was not found in {owner}/{repo}. "
+            "If it is an issue, use get_issue_details."
+        ),
+    )
+    body, truncated = _cut_text(pr.get("body"))
+    return {
+        "number": pr["number"],
+        "title": pr["title"],
+        "state": _pull_request_state(pr),
+        "draft": pr.get("draft", False),
+        "url": pr["html_url"],
+        "author": (pr.get("user") or {}).get("login"),
+        "head": pr["head"]["ref"],
+        # a pull request from a deleted fork has no head repository
+        "head_repo": (pr["head"].get("repo") or {}).get("full_name"),
+        "base": pr["base"]["ref"],
+        "labels": [label["name"] for label in pr.get("labels", [])],
+        "assignees": [person["login"] for person in pr.get("assignees", [])],
+        "requested_reviewers": [person["login"] for person in pr.get("requested_reviewers", [])],
+        "milestone": (pr.get("milestone") or {}).get("title"),
+        # null while GitHub is still working it out
+        "mergeable": pr.get("mergeable"),
+        "mergeable_state": pr.get("mergeable_state"),
+        "merged_by": (pr.get("merged_by") or {}).get("login"),
+        "commits": pr["commits"],
+        "additions": pr["additions"],
+        "deletions": pr["deletions"],
+        "changed_files": pr["changed_files"],
+        "comments": pr["comments"],
+        "review_comments": pr["review_comments"],
+        "created_at": pr["created_at"],
+        "updated_at": pr["updated_at"],
+        "closed_at": pr.get("closed_at"),
+        "merged_at": pr.get("merged_at"),
+        "body": body,
+        "body_truncated": truncated,
+    }
+
+
+async def get_pull_request_files(owner: str, repo: str, number: int, limit: int = 30) -> list[dict]:
+    _check_names(owner, repo)
+    _check_number(number)
+    _check_limit(limit, MAX_PR_FILES)
+    # nothing is filtered out of this list, so one page of `limit` items is enough
+    items = await _get_or_explain(
+        f"/repos/{owner}/{repo}/pulls/{number}/files",
+        owner,
+        repo,
+        missing=f"Pull request #{number} was not found in {owner}/{repo}.",
+        params={"per_page": limit, "page": 1},
+    )
+    return [
+        {
+            "filename": item["filename"],
+            "status": item["status"],
+            "additions": item["additions"],
+            "deletions": item["deletions"],
+            "changes": item["changes"],
+            "previous_filename": item.get("previous_filename"),
+        }
+        for item in items[:limit]
     ]
 
 

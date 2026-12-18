@@ -31,6 +31,8 @@ question -> local model (Ollama) -> MCP server (Python) -> GitHub REST API
 | `get_issue_counts(owner, repo)` | how many issues are open and closed, pull requests are not counted |
 | `get_issue_details(owner, repo, number)` | one issue: state, author, labels, assignees, milestone, comment count, dates and the text (cut at 2000 characters), pull request numbers are refused |
 | `get_pull_requests(owner, repo, state="open", limit=10)` | pull requests newest first with state open, merged or closed, draft flag, author, head and base branch, labels and dates, `state` is open, closed or all, `limit` 1 to 100 |
+| `get_pull_request_details(owner, repo, number)` | one pull request: state, draft flag, author, branches, reviewers, whether it can be merged, commits, added and deleted lines, changed files, dates and the text (cut at 2000 characters) |
+| `get_pull_request_files(owner, repo, number, limit=30)` | the files a pull request changes, with status, added and deleted lines and the old name of a renamed file, no diff text, `limit` 1 to 100 |
 | `get_file_content(owner, repo, path="", ref=None)` | the text of a file (cut at 6000 characters) or the entries of a folder, empty `path` lists the top folder, `ref` is a branch, tag or commit, binary files and files over 1 MB are refused |
 | `hello(name)` | just checks that the server is running |
 

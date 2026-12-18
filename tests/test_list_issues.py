@@ -41,6 +41,7 @@ def test_returns_clean_issue_fields(monkeypatch):
             "state": "open",
             "url": "https://github.com/octo/demo/issues/5",
             "author": "alice",
+            "assignees": [],
             "labels": ["bug", "help wanted"],
             "comments": 2,
             "created_at": "2026-01-01T00:00:00Z",

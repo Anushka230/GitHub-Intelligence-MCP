@@ -86,6 +86,59 @@ async def list_issues(owner: str, repo: str, state: str = "open", limit: int = 1
 
 
 @mcp.tool()
+async def get_issues_by_label(owner: str, repo: str, label: str, state: str = "open", limit: int = 10) -> list[dict]:
+    """List the issues of a GitHub repository that have one label, newest
+    first (pull requests are not included).
+
+    owner: account that owns the repo, e.g. "python"
+    repo: repository name, e.g. "cpython"
+    label: exactly one label name, e.g. "bug" or "good first issue"
+    state: open (default), closed or all
+    limit: how many issues to return, 1 to 30 (default 10)
+    """
+    try:
+        return await github_client.get_issues_by_label(owner, repo, label, state, limit)
+    except github_client.GitHubError as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool()
+async def get_issues_by_assignee(
+    owner: str, repo: str, assignee: str, state: str = "open", limit: int = 10
+) -> list[dict]:
+    """List the issues of a GitHub repository that are assigned to one person,
+    newest first (pull requests are not included).
+
+    owner: account that owns the repo, e.g. "python"
+    repo: repository name, e.g. "cpython"
+    assignee: the GitHub username, or "none" for issues nobody is assigned to
+    state: open (default), closed or all
+    limit: how many issues to return, 1 to 30 (default 10)
+    """
+    try:
+        return await github_client.get_issues_by_assignee(owner, repo, assignee, state, limit)
+    except github_client.GitHubError as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool()
+async def get_old_issues(owner: str, repo: str, days: int = 90, limit: int = 10) -> list[dict]:
+    """List the open issues of a GitHub repository that were created at least
+    `days` days ago, the oldest first (pull requests are not included). Each
+    issue also has age_days. Use it to find old, forgotten issues.
+
+    owner: account that owns the repo, e.g. "python"
+    repo: repository name, e.g. "cpython"
+    days: minimum age in days, 1 to 3650 (default 90)
+    limit: how many issues to return, 1 to 30 (default 10)
+    """
+    try:
+        return await github_client.get_old_issues(owner, repo, days, limit)
+    except github_client.GitHubError as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool()
 async def get_commits(owner: str, repo: str, limit: int = 10) -> list[dict]:
     """List the most recent commits of a public GitHub repository, newest first.
 

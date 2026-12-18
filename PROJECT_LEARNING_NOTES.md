@@ -753,6 +753,26 @@ Learned:
 
 Commands: `python -m pytest -q`, `git switch -c`
 
+## Session 40: issue tools (Phase 4, group 2)
+
+Three tools that all read the same GitHub endpoint, `/repos/{owner}/{repo}/issues`, with different filters:
+- `get_issues_by_label(owner, repo, label, state, limit)`: GitHub filters by `labels` itself. I allow exactly one label, because a comma means "all of these labels" to GitHub, and refuse empty, too long (over 100) or non-printable text.
+- `get_issues_by_assignee(owner, repo, assignee, state, limit)`: the name must be a plain user name. `none` is a real GitHub value for issues nobody is assigned to. `*` is refused.
+- `get_old_issues(owner, repo, days=90, limit)`: open issues created at least `days` days ago, oldest first, each with `age_days`. I ask GitHub for open issues sorted by creation date, oldest first, so the walk over the pages can stop at the first issue that is too new. This needs one request in most repos, and the search API (30 per minute with a token, 10 without) is not used. I chose "created" and not "last updated" as the meaning of old, and the tool description says so.
+
+I did not copy the paging loop of `list_issues` three times. It moved into `_collect_issues` (skips pull requests, follows pages, optional early stop), and `_issue_row` builds the result. `list_issues` uses both now. All issue results got a new field, `assignees`, so the assignee tool can show who has the issue. The clock is in one small function (`_now`) so the tests can fix the time.
+
+Tests: 46 new ones in `tests/test_issue_filters.py`, written first. The three tools are also in the all-tools audit. 1284 tests pass. I broke the code 15 ways on purpose. Two breaks were missed at first (the early stop of the page walk, and an issue exactly `days` old, `<` against `<=`). The tests were too loose, so I made them stricter and all 15 are caught now. Live calls through an MCP client worked, also for a label nobody uses (empty list), a bad assignee and a missing repo.
+
+Still open: the local model could not load again (about 1.4 GB of free memory), so the questions for groups 1 and 2 have not been tried with it yet.
+
+Learned:
+- When a tool is a filter on an endpoint I already use, move the shared loop into a helper first. The three new tools are about 8 lines each.
+- A test with an exact boundary (`<` or `<=`) is worth writing every time there is a number of days or a limit.
+- The test data of a sorted list has to be sorted too. Two of my first failures were in my fake data, not in the code.
+
+Commands: `git switch -c`, `python -m pytest -q`
+
 ## Next
 
-Group 2, the issue tools: `get_old_issues`, `get_issues_by_label`, `get_issues_by_assignee`. After that the pull request tools (`get_pull_request_details`, `get_pull_request_files`), then `get_commit_details` and `search_code`. Also still to do: the local model questions for group 1.
+Group 3, the pull request tools: `get_pull_request_details`, `get_pull_request_files`. After that `get_commit_details` and `search_code`. Also: the local model questions for groups 1 and 2, when memory is free.

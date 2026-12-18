@@ -1,6 +1,7 @@
 import base64
 import os
 import re
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote
 
@@ -23,6 +24,8 @@ MAX_DIR_ENTRIES = 100
 MAX_PATH_CHARS = 500
 MAX_REF_CHARS = 200
 MAX_NAME_CHARS = 100
+MAX_LABEL_CHARS = 100
+MAX_DAYS = 3650
 MAX_QUERY_CHARS = 256  # GitHub refuses longer search text
 MAX_BODY_CHARS = 2000  # longer issue texts are cut, a small model can't use more
 
@@ -89,6 +92,43 @@ def _check_names(owner, repo) -> None:
         raise GitHubError("owner and repo must be plain names (letters, numbers, - _ .).")
 
 
+def _check_state(state) -> str:
+    # GitHub answers 200 and ignores a state it does not know, so check it here
+    state_key = state.strip().lower() if isinstance(state, str) else ""
+    if state_key not in ("open", "closed", "all"):
+        raise GitHubError("state must be open, closed or all.")
+    return state_key
+
+
+def _check_label(label) -> str:
+    # a comma would mean "several labels" to GitHub, so only one label is allowed
+    text = label.strip() if isinstance(label, str) else ""
+    if not text or len(text) > MAX_LABEL_CHARS or "," in text or not text.isprintable():
+        raise GitHubError("label must be one label name (up to 100 characters, no commas).")
+    return text
+
+
+def _check_assignee(assignee) -> str:
+    # "none" is a real GitHub value that means "not assigned to anyone"
+    if not _is_plain_name(assignee):
+        raise GitHubError("assignee must be a GitHub username, or none for issues nobody is assigned to.")
+    return assignee
+
+
+def _check_days(days) -> None:
+    if isinstance(days, bool) or not isinstance(days, int) or not 1 <= days <= MAX_DAYS:
+        raise GitHubError(f"days must be between 1 and {MAX_DAYS}.")
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _age_in_days(created_at: str) -> int:
+    created = datetime.fromisoformat(created_at.replace("Z", "+00:00"))
+    return (_now() - created).days
+
+
 def _check_owner(owner) -> None:
     if not _is_plain_name(owner):
         raise GitHubError("owner must be a plain name (letters, numbers, - _ .).")
@@ -149,43 +189,84 @@ async def _get_json(path: str, owner: str = "", repo: str = "", params: dict | N
     return response.json()
 
 
-async def list_issues(owner: str, repo: str, state: str = "open", limit: int = 10) -> list[dict]:
-    _check_names(owner, repo)
-    # GitHub answers 200 and ignores a state it does not know, so check it here
-    state_key = state.strip().lower() if isinstance(state, str) else ""
-    if state_key not in ("open", "closed", "all"):
-        raise GitHubError("state must be open, closed or all.")
-    _check_limit(limit, MAX_ISSUES)
+def _issue_row(issue: dict) -> dict:
+    return {
+        "number": issue["number"],
+        "title": issue["title"],
+        "state": issue["state"],
+        "url": issue["html_url"],
+        "author": (issue.get("user") or {}).get("login"),
+        "assignees": [person["login"] for person in issue.get("assignees") or []],
+        "labels": [label["name"] for label in issue.get("labels", [])],
+        "comments": issue["comments"],
+        "created_at": issue["created_at"],
+        "updated_at": issue["updated_at"],
+        "closed_at": issue.get("closed_at"),
+    }
 
-    # the issues endpoint also returns pull requests, so keep fetching pages
-    # until there are enough real issues, the pages run out, or MAX_PAGES is hit
+
+async def _collect_issues(owner: str, repo: str, params: dict, limit: int, stop_at=None) -> list[dict]:
+    # the issues endpoint also returns pull requests, so keep fetching pages until
+    # there are enough real issues, the pages run out, or MAX_PAGES is hit.
+    # stop_at(issue) -> True ends the walk early (used when the list is sorted).
     issues = []
     for page in range(1, MAX_PAGES + 1):
         items = await _get_json(
             f"/repos/{owner}/{repo}/issues",
             owner,
             repo,
-            params={"state": state_key, "per_page": PER_PAGE, "page": page},
+            params={**params, "per_page": PER_PAGE, "page": page},
         )
-        issues.extend(item for item in items if "pull_request" not in item)
-        if len(issues) >= limit or len(items) < PER_PAGE:
+        stopped = False
+        for item in items:
+            if "pull_request" in item:
+                continue
+            if stop_at is not None and stop_at(item):
+                stopped = True
+                break
+            issues.append(item)
+        if stopped or len(issues) >= limit or len(items) < PER_PAGE:
             break
+    return issues[:limit]
 
-    return [
-        {
-            "number": issue["number"],
-            "title": issue["title"],
-            "state": issue["state"],
-            "url": issue["html_url"],
-            "author": (issue.get("user") or {}).get("login"),
-            "labels": [label["name"] for label in issue.get("labels", [])],
-            "comments": issue["comments"],
-            "created_at": issue["created_at"],
-            "updated_at": issue["updated_at"],
-            "closed_at": issue.get("closed_at"),
-        }
-        for issue in issues[:limit]
-    ]
+
+async def list_issues(owner: str, repo: str, state: str = "open", limit: int = 10) -> list[dict]:
+    _check_names(owner, repo)
+    state_key = _check_state(state)
+    _check_limit(limit, MAX_ISSUES)
+    issues = await _collect_issues(owner, repo, {"state": state_key}, limit)
+    return [_issue_row(issue) for issue in issues]
+
+
+async def get_issues_by_label(owner: str, repo: str, label: str, state: str = "open", limit: int = 10) -> list[dict]:
+    _check_names(owner, repo)
+    label_text = _check_label(label)
+    state_key = _check_state(state)
+    _check_limit(limit, MAX_ISSUES)
+    issues = await _collect_issues(owner, repo, {"state": state_key, "labels": label_text}, limit)
+    return [_issue_row(issue) for issue in issues]
+
+
+async def get_issues_by_assignee(
+    owner: str, repo: str, assignee: str, state: str = "open", limit: int = 10
+) -> list[dict]:
+    _check_names(owner, repo)
+    login = _check_assignee(assignee)
+    state_key = _check_state(state)
+    _check_limit(limit, MAX_ISSUES)
+    issues = await _collect_issues(owner, repo, {"state": state_key, "assignee": login}, limit)
+    return [_issue_row(issue) for issue in issues]
+
+
+async def get_old_issues(owner: str, repo: str, days: int = 90, limit: int = 10) -> list[dict]:
+    _check_names(owner, repo)
+    _check_days(days)
+    _check_limit(limit, MAX_ISSUES)
+    # open issues, oldest first: the walk can stop at the first issue that is too new
+    params = {"state": "open", "sort": "created", "direction": "asc"}
+    too_new = lambda issue: _age_in_days(issue["created_at"]) < days
+    issues = await _collect_issues(owner, repo, params, limit, stop_at=too_new)
+    return [{**_issue_row(issue), "age_days": _age_in_days(issue["created_at"])} for issue in issues]
 
 
 def _repo_row(item: dict) -> dict:

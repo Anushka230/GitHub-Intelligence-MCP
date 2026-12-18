@@ -16,7 +16,7 @@ SECRET = "ghp_THIS_IS_A_FAKE_TOKEN_FOR_TESTS_123456"
 
 # valid arguments for every tool that talks to GitHub
 TOOLS = {
-    "get_repo_summary": {"owner": "octo", "repo": "demo"},
+    "get_repository_details": {"owner": "octo", "repo": "demo"},
     "list_issues": {"owner": "octo", "repo": "demo"},
     "get_commits": {"owner": "octo", "repo": "demo"},
     "get_branches": {"owner": "octo", "repo": "demo"},
@@ -26,6 +26,8 @@ TOOLS = {
     "get_pull_requests": {"owner": "octo", "repo": "demo"},
     "get_file_content": {"owner": "octo", "repo": "demo", "path": "a.txt"},
     "get_repositories": {"owner": "octo"},
+    "search_repositories": {"query": "mcp"},
+    "get_repository_languages": {"owner": "octo", "repo": "demo"},
     "list_my_repos": {},
 }
 WITH_REPO = [name for name, args in TOOLS.items() if "repo" in args]
@@ -127,7 +129,7 @@ def test_unsafe_repo_is_refused_before_any_request(monkeypatch, tool, bad):
 def test_real_looking_names_are_still_accepted(monkeypatch, name):
     seen = answer_with(monkeypatch, status=404)
 
-    call("get_repo_summary", {"owner": name, "repo": name})
+    call("get_repository_details", {"owner": name, "repo": name})
 
     assert len(seen) == 1
 
@@ -135,7 +137,7 @@ def test_real_looking_names_are_still_accepted(monkeypatch, name):
 # ---- limits ----
 
 WITH_LIMIT = ["list_issues", "get_commits", "get_branches", "search_issues",
-              "get_pull_requests", "get_repositories", "list_my_repos"]
+              "get_pull_requests", "get_repositories", "list_my_repos", "search_repositories"]
 
 
 @pytest.mark.parametrize("tool", WITH_LIMIT)

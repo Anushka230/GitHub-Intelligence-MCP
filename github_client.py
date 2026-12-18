@@ -23,6 +23,7 @@ MAX_DIR_ENTRIES = 100
 MAX_PATH_CHARS = 500
 MAX_REF_CHARS = 200
 MAX_NAME_CHARS = 100
+MAX_QUERY_CHARS = 256  # GitHub refuses longer search text
 MAX_BODY_CHARS = 2000  # longer issue texts are cut, a small model can't use more
 
 # what each sort name adds to the request (best match is GitHub's default)
@@ -40,11 +41,21 @@ REPO_SORTS = {
     "name": ("full_name", "asc"),
 }
 
+# what search_repositories can sort by (best match is GitHub's default)
+REPO_SEARCH_SORTS = {
+    "best_match": {},
+    "stars": {"sort": "stars", "order": "desc"},
+    "forks": {"sort": "forks", "order": "desc"},
+    "updated": {"sort": "updated", "order": "desc"},
+}
+
 NAME_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
 # branch, tag or commit names: letters, numbers and . _ - /
 REF_RE = re.compile(r"^[A-Za-z0-9._/-]+$")
 # a filter like repo:x at the start of a word (also with a leading - to negate it)
 SCOPE_FILTER_RE = re.compile(r"(?:^|\s)-?(?:repo|org|user|is|type|state):", re.IGNORECASE)
+# is:private would show private repos, so any is: filter is refused in repository search
+IS_FILTER_RE = re.compile(r"(?:^|\s)-?is:", re.IGNORECASE)
 PER_PAGE = 100
 MAX_PAGES = 5
 
@@ -237,6 +248,52 @@ async def get_repositories(owner: str, limit: int = 30, sort: str = "updated") -
     return await _collect_repos(f"/users/{owner}/repos", params, limit, show_private=False, owner=owner)
 
 
+async def search_repositories(query: str, sort: str = "best_match", limit: int = 10) -> dict:
+    _check_limit(limit, MAX_SEARCH_RESULTS)
+    sort_key = sort.strip().lower() if isinstance(sort, str) else ""
+    if sort_key not in REPO_SEARCH_SORTS:
+        raise GitHubError("sort must be best_match, stars, forks or updated.")
+    text = query.strip() if isinstance(query, str) else ""
+    if not text:
+        raise GitHubError("The search text can't be empty.")
+    if len(text) > MAX_QUERY_CHARS:
+        raise GitHubError(f"The search text is too long (more than {MAX_QUERY_CHARS} characters).")
+    if IS_FILTER_RE.search(text):
+        raise GitHubError("The search text can't contain an is: filter, only public repositories are searched.")
+
+    params = {"q": f"{text} is:public", "per_page": limit, **REPO_SEARCH_SORTS[sort_key]}
+    data = await _get_json("/search/repositories", params=params)
+    return {
+        "total_count": data["total_count"],
+        "repositories": [
+            {
+                "full_name": item["full_name"],
+                "description": item.get("description"),
+                "language": item.get("language"),
+                "stars": item["stargazers_count"],
+                "forks": item["forks_count"],
+                "archived": item["archived"],
+                "updated_at": item["updated_at"],
+                "url": item["html_url"],
+            }
+            # second safeguard, like the other repo lists: never show a private repo
+            for item in data["items"]
+            if not item["private"]
+        ],
+    }
+
+
+async def get_repository_languages(owner: str, repo: str) -> dict:
+    _check_names(owner, repo)
+    data = await _get_json(f"/repos/{owner}/{repo}/languages", owner, repo)
+    total = sum(data.values())
+    languages = [
+        {"language": name, "bytes": size, "percent": round(size * 100 / total, 1)}
+        for name, size in sorted(data.items(), key=lambda pair: (-pair[1], pair[0]))
+    ]
+    return {"repository": f"{owner}/{repo}", "total_bytes": total, "languages": languages}
+
+
 async def search_issues(
     owner: str,
     repo: str,
@@ -343,7 +400,7 @@ async def get_branches(
     return found[:limit]
 
 
-async def get_repo_summary(owner: str, repo: str) -> dict:
+async def get_repository_details(owner: str, repo: str) -> dict:
     _check_names(owner, repo)
     data = await _get_json(f"/repos/{owner}/{repo}", owner, repo)
     license_info = data.get("license") or {}

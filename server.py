@@ -14,9 +14,9 @@ def hello(name: str) -> str:
 
 
 @mcp.tool()
-async def get_repo_summary(owner: str, repo: str) -> dict:
-    """Get a summary of a public GitHub repository: description, language,
-    stars, forks, license, topics and last push date.
+async def get_repository_details(owner: str, repo: str) -> dict:
+    """Get the details of one GitHub repository: description, language,
+    stars, forks, license, topics, default branch and last push date.
 
     open_issues_and_prs is open issues AND open pull requests added together.
     It is NOT the number of issues, use get_issue_counts for that.
@@ -25,9 +25,43 @@ async def get_repo_summary(owner: str, repo: str) -> dict:
     repo: repository name, e.g. "cpython"
     """
     try:
-        return await github_client.get_repo_summary(owner, repo)
+        return await github_client.get_repository_details(owner, repo)
     except github_client.GitHubError as exc:
         # only ToolError messages reach the model, other errors get hidden
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool()
+async def search_repositories(query: str, sort: str = "best_match", limit: int = 10) -> dict:
+    """Search public GitHub repositories by words. Returns total_count (all
+    matches) and repositories (the first `limit` of them) with full name,
+    description, language, stars, forks and last update.
+
+    To list the repositories of one known owner use get_repositories instead.
+    Filters like language:python, stars:>1000, topic:mcp or user:name can be
+    used in the query. The is: filter is not allowed.
+
+    query: the words to search for, e.g. "mcp server language:python"
+    sort: best_match (default), stars, forks or updated
+    limit: how many repositories to return, 1 to 30 (default 10)
+    """
+    try:
+        return await github_client.search_repositories(query, sort, limit)
+    except github_client.GitHubError as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool()
+async def get_repository_languages(owner: str, repo: str) -> dict:
+    """Get the programming languages used in a GitHub repository, biggest
+    first, each with the number of bytes of code and its share in percent.
+
+    owner: account that owns the repo, e.g. "python"
+    repo: repository name, e.g. "cpython"
+    """
+    try:
+        return await github_client.get_repository_languages(owner, repo)
+    except github_client.GitHubError as exc:
         raise ToolError(str(exc)) from exc
 
 

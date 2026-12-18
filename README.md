@@ -16,13 +16,15 @@ question -> local model (Ollama) -> MCP server (Python) -> GitHub REST API
 
 | Tool | What it does |
 |---|---|
-| `get_repo_summary(owner, repo)` | description, language, stars, forks, open issues and pull requests together, license, topics, last push |
+| `get_repository_details(owner, repo)` | description, language, stars, forks, open issues and pull requests together, license, topics, last push |
 | `list_issues(owner, repo, state="open", limit=10)` | issues newest first with state, author, labels, comment count and dates (pull requests left out), `state` is open, closed or all, `limit` 1 to 30 |
 | `get_commits(owner, repo, limit=10)` | latest commits with short hash, message, author and date, `limit` 1 to 30 |
 | `get_branches(owner, repo, limit=30, search=None)` | branches by name, `search` finds names containing some text, follows pages, `limit` 1 to 100 |
 | `search_issues(owner, repo, query, state="open", limit=10, sort="best_match")` | searches the issues of one repo, `state` is open, closed or all, `sort` is best_match, newest or updated |
 | `list_my_repos(limit=30, include_private=False)` | the repos owned by the token's account, needs a token |
 | `get_repositories(owner, limit=30, sort="updated")` | the public repos of any user or organization, `sort` is updated, created, pushed or name, follows pages, `limit` 1 to 100 |
+| `search_repositories(query, sort="best_match", limit=10)` | searches public repos by words and filters like `language:python` or `stars:>1000`, `sort` is best_match, stars, forks or updated, `limit` 1 to 30, the `is:` filter is refused |
+| `get_repository_languages(owner, repo)` | the languages of a repo with bytes and percent, biggest first |
 | `get_issue_counts(owner, repo)` | how many issues are open and closed, pull requests are not counted |
 | `get_issue_details(owner, repo, number)` | one issue: state, author, labels, assignees, milestone, comment count, dates and the text (cut at 2000 characters), pull request numbers are refused |
 | `get_pull_requests(owner, repo, state="open", limit=10)` | pull requests newest first with state open, merged or closed, draft flag, author, head and base branch, labels and dates, `state` is open, closed or all, `limit` 1 to 100 |

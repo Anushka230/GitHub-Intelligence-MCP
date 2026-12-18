@@ -44,9 +44,9 @@ async def main():
         print()
 
         result = await client.call_tool(
-            "get_repo_summary", {"owner": "modelcontextprotocol", "repo": "python-sdk"}
+            "get_repository_details", {"owner": "modelcontextprotocol", "repo": "python-sdk"}
         )
-        show("get_repo_summary(modelcontextprotocol, python-sdk)", result)
+        show("get_repository_details(modelcontextprotocol, python-sdk)", result)
 
         result = await client.call_tool(
             "get_commits",
@@ -55,9 +55,9 @@ async def main():
         show("get_commits(limit=2)", result)
 
         result = await client.call_tool(
-            "get_repo_summary", {"owner": "octocat", "repo": "no-such-repo-xyz"}
+            "get_repository_details", {"owner": "octocat", "repo": "no-such-repo-xyz"}
         )
-        show("get_repo_summary on a repo that doesn't exist", result)
+        show("get_repository_details on a repo that doesn't exist", result)
 
 
 asyncio.run(main())

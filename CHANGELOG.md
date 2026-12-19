@@ -1,0 +1,17 @@
+# Changelog
+
+Format based on [Keep a Changelog](https://keepachangelog.com/). The project has no tagged releases yet.
+
+## [Unreleased]
+
+### Added
+- Rate-limit handling that tells apart the primary limit (with reset time), the secondary limit (with retry-after seconds) and a plain 403 (#1).
+- `docs/api-documentation/tools.md`, generated from the registered tools, with a test that fails when it is stale (#1).
+- `docs/architecture/overview.md`, `docs/api-documentation/README.md` and this changelog.
+
+### Changed
+- `server.py` split into the `tools/` package: `repositories`, `issues`, `pull_requests`, `code`. A shared `tool_errors` decorator replaces the try/except repeated in every tool. Tool schemas and descriptions are unchanged (#2).
+
+## Earlier work (2026-12-14 to 2026-12-17)
+
+See `git log` and `PROJECT_LEARNING_NOTES.md`. In short: read-only MCP tools over the GitHub REST API (repositories, issues, pull requests, commits, branches, file content, code search), Pydantic-typed results, input validation, pagination, a local Ollama chat client, offline tests and a GitHub Actions workflow.

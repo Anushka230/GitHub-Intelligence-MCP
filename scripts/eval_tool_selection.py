@@ -9,6 +9,8 @@ No tool is run and GitHub is not called, only Ollama (must be running).
     python scripts/eval_tool_selection.py --set paraphrased   # same tools, other wording
     python scripts/eval_tool_selection.py --set fresh         # a third wording
     python scripts/eval_tool_selection.py --set unseen        # a fourth wording
+    python scripts/eval_tool_selection.py --set targeted      # issue tools and their neighbours
+    python scripts/eval_tool_selection.py --set holdout       # a sixth wording, run once per tuning round
 """
 
 import argparse
@@ -119,7 +121,47 @@ UNSEEN_CASES = [
 ]
 
 
-QUESTION_SETS = {"original": CASES, "paraphrased": PARAPHRASED_CASES, "fresh": FRESH_CASES, "unseen": UNSEEN_CASES}
+# written before the issue tool descriptions were tuned a second time, aimed at the tools that kept
+# being confused (issue details, old issues, assignee, list vs search), plus pull request details.
+TARGETED_CASES = [
+    (f"Summarize issue 512 of {REPO}", "get_issue_details"),
+    (f"What is issue #9 about in {REPO}?", "get_issue_details"),
+    (f"Open ticket 33 in {REPO} and tell me who reported it", "get_issue_details"),
+    (f"Which issues in {REPO} are more than 90 days old and still open?", "get_old_issues"),
+    (f"Show stale issues in {REPO}", "get_old_issues"),
+    (f"What are the oldest unresolved issues in {REPO}?", "get_old_issues"),
+    (f"Which issues has hubot got assigned in {REPO}?", "get_issues_by_assignee"),
+    (f"List unassigned issues in {REPO}", "get_issues_by_assignee"),
+    (f"Show the open PRs in {REPO}", "get_pull_requests"),
+    (f"Who changed {REPO} recently?", "get_commits"),
+    (f"What issues were opened recently in {REPO}?", "list_issues"),
+    (f"Show me the newest issues in {REPO}", "list_issues"),
+    (f"Search the issues of {REPO} for 'rate limit'", "search_issues"),
+    (f"Are there any issues mentioning websocket in {REPO}?", "search_issues"),
+    (f"Show issues with the label help wanted in {REPO}", "get_issues_by_label"),
+    (f"Count the closed issues in {REPO}", "get_issue_counts"),
+    (f"Tell me about pull request 55 in {REPO}", "get_pull_request_details"),
+]
+
+
+# written before the third tuning round and run once after it, the fair check for that round
+HOLDOUT_CASES = [
+    (f"Are there any issues in {REPO} that have been sitting open since last year?", "get_old_issues"),
+    (f"Which open issues in {REPO} are older than three months?", "get_old_issues"),
+    (f"Show forgotten issues in {REPO}", "get_old_issues"),
+    (f"Show issues nobody has picked up in {REPO}", "get_issues_by_assignee"),
+    (f"What is dependabot assigned to in {REPO}?", "get_issues_by_assignee"),
+    (f"Give me the latest issues of {REPO}", "list_issues"),
+    (f"Find issues about 'timeout' in {REPO}", "search_issues"),
+    (f"Read issue 1500 of {REPO}", "get_issue_details"),
+    (f"Which issues are labelled bug in {REPO}?", "get_issues_by_label"),
+    (f"What is the total number of issues in {REPO}?", "get_issue_counts"),
+    (f"What were the latest changes pushed to {REPO}?", "get_commits"),
+    (f"Which PRs are waiting for review in {REPO}?", "get_pull_requests"),
+]
+
+
+QUESTION_SETS = {"original": CASES, "paraphrased": PARAPHRASED_CASES, "fresh": FRESH_CASES, "unseen": UNSEEN_CASES, "targeted": TARGETED_CASES, "holdout": HOLDOUT_CASES}
 
 
 async def first_choice(http, tools, question: str) -> str:

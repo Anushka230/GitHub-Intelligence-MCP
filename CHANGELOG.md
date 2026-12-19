@@ -12,6 +12,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). The project has
 - `docs/architecture/overview.md`, `docs/api-documentation/README.md` and this changelog.
 
 ### Changed
+- Tool descriptions of `search_issues`, `get_old_issues`, `get_issues_by_label`, `get_issues_by_assignee`, `get_repository_details`, `get_repository_languages` and `search_repositories` reworded after measuring which tool the local model picks.
+- `SYSTEM_PROMPT` in `chat.py` sends old, assigned and labeled issue questions to their own tools. First tool choice on a set written before the change: 66% -> 93%.
 - Tool descriptions rewritten to about half the length, each starting with the question it answers. First tool choice of the local model: 45% -> 97% on the 16 test questions, 87% on 16 reworded ones.
 - Added `scripts/eval_tool_selection.py` to measure this.
 - `chat.py` prints answers as UTF-8, so the Windows console no longer crashes on some characters (#4).

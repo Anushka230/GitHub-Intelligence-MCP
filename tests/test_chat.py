@@ -627,3 +627,10 @@ def test_server_environment_is_empty_without_a_token(monkeypatch):
 
     assert chat.server_environment() == {}
 
+
+def test_system_prompt_sends_old_assigned_and_labeled_issues_to_their_own_tools():
+    # without these lines the small model sent such questions to list_issues or search_issues
+    assert "old, stale or long-open issues call get_old_issues" in chat.SYSTEM_PROMPT
+    assert "nobody is assigned to, call get_issues_by_assignee" in chat.SYSTEM_PROMPT
+    assert "with a label call get_issues_by_label" in chat.SYSTEM_PROMPT
+

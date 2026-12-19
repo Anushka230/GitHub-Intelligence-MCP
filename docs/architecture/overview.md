@@ -48,9 +48,22 @@ question -> chat.py -> local model (Ollama)
 | Network failure or timeout | "Could not reach GitHub: <error class>", no request details |
 | Pagination | 100 items per page, at most 5 pages per lookup |
 
+## Docker
+
+```
+docker compose run --rm -T server      MCP server over stdio (profile "mcp")
+docker compose run --rm chat           chat.py -> ollama service (profile "chat")
+```
+
+- One image (`Dockerfile`, `python:3.12-slim`) runs both `server.py` and `chat.py`, as the non-root user `app`.
+- `.dockerignore` is an allowlist: only the code and `requirements.txt` enter the build, so `.env` can never be baked into the image.
+- The token is passed at run time (`-e GITHUB_TOKEN` or `env_file`). `chat.py` hands it to the server process only; the model never receives it.
+- Compose runs the containers with a read-only filesystem, all capabilities dropped and `no-new-privileges`.
+- `chat.py` reaches Ollama through `OLLAMA_URL` and `OLLAMA_MODEL`. Models live in a named volume, or in the folder given by `OLLAMA_MODELS_DIR`.
+
 ## Security
 
 - The token is read from `GITHUB_TOKEN` (`.env`, gitignored) and sent only in the `Authorization` header.
-- There is no logging in the server or client. `chat.py` prints tool names and arguments only.
+- The code writes no logs of its own. The `httpx` library logs each request URL at INFO level to stderr (no headers, so no token). `chat.py` prints tool names and arguments only.
 - Tests assert that the token is absent from every error message and from tool results.
 - `list_my_repos` returns public repositories only unless the user explicitly asks for private ones.

@@ -876,6 +876,24 @@ Learned:
 
 Commands: `gh pr merge --merge`, `gh pr edit --base`, `git worktree add`
 
+## Session 46: Docker support
+
+What I did:
+- `Dockerfile` (python:3.12-slim, non-root user `app`, only runtime dependencies), `.dockerignore` as an allowlist so `.env` can never get into the image, `docker-compose.yml` with `server`, `ollama` and `chat` services (each behind a profile, read-only filesystem, all capabilities dropped).
+- `chat.py`: `OLLAMA_URL` and `OLLAMA_MODEL` from the environment, and `GITHUB_TOKEN` handed to the server process. The MCP stdio client gives a child process only a few safe variables, so without this the token would not reach the server in a container (locally it worked only because `github_client.py` loads `.env`).
+- `scripts/docker_smoke_test.py` runs the real image over stdio: 21 tools, `hello` answers, no `.env` inside. A CI job builds the image and runs it.
+
+Checked for real: image builds (242 MB), smoke test passes, `docker compose run --rm -T server` made a real GitHub call (stars of python-sdk) and `list_my_repos`, which needs the token, worked with the read-only filesystem. Not checked: the `ollama` and `chat` services were only validated with `docker compose config`, I did not download the ollama image (it is large and the C: drive has little space).
+
+Correction to session 44: I wrote "no logging anywhere". The `httpx` library logs every request URL at INFO level to stderr. No headers are logged, so no token, but the sentence was too strong. `docs/architecture/overview.md` now says it correctly.
+
+Learned:
+- An allowlist `.dockerignore` (`*` then `!file`) is safer than a blocklist, a new secret file is excluded by default.
+- A stdio MCP server in Docker needs `-i`, and nothing else may write to stdout, or the protocol breaks.
+- My own test script failed because the MCP client strips the environment, `docker compose` was not found. Check the harness before blaming the code.
+
+Commands: `docker build`, `docker compose config`, `docker compose run --rm -T`
+
 ## Next
 
 Phase 4 is done. Open ideas: fix the two weak questions above (try a description for `get_repository_details` that says "popularity, stars, license of one named repository"), run the eval again with 5 runs to see the spread, then Docker and the next phase of the brief.

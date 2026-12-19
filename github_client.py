@@ -198,6 +198,49 @@ def _headers() -> dict[str, str]:
     return headers
 
 
+def _whole_number(value: str | None) -> int | None:
+    # headers are text, anything that is not a plain number above zero is ignored
+    if value is not None and value.isascii() and value.isdigit() and int(value) > 0:
+        return int(value)
+    return None
+
+
+def _says_secondary_limit(response: httpx.Response) -> bool:
+    try:
+        text = str(response.json().get("message", "")).lower()
+    except (ValueError, AttributeError):
+        return False
+    # "abuse detection" is the old name GitHub used for the secondary limit
+    return "secondary rate limit" in text or "abuse detection" in text
+
+
+def _limit_error(response: httpx.Response) -> GitHubError:
+    # 403 and 429 can mean three different things: the hourly limit is used up (primary),
+    # too many requests in a short time (secondary), or a plain refusal
+    headers = response.headers
+    retry_after = _whole_number(headers.get("retry-after"))
+    wait = f"Try again in {retry_after} second{'s' if retry_after != 1 else ''}." if retry_after else None
+    token_hint = "" if os.environ.get("GITHUB_TOKEN", "").strip() else " Set GITHUB_TOKEN in .env for a much higher limit."
+
+    if headers.get("x-ratelimit-remaining") == "0":
+        text = "GitHub rate limit reached."
+        reset = _whole_number(headers.get("x-ratelimit-reset"))
+        if reset:
+            minutes = max(1, -(-(reset - int(_now().timestamp())) // 60))
+            text += f" It resets in about {minutes} minute{'s' if minutes != 1 else ''}."
+        return GitHubError(text + token_hint)
+    if response.status_code == 429:
+        return GitHubError(f"GitHub rate limit reached. {wait or 'Wait a while and try again.'}{token_hint}")
+    if retry_after or _says_secondary_limit(response):
+        return GitHubError(
+            "GitHub's secondary rate limit was hit (too many requests in a short time). "
+            f"{wait or 'Try again in a minute or two.'}"
+        )
+    return GitHubError(
+        "GitHub refused the request (403). The token may not have permission for this repository."
+    )
+
+
 async def _get_json(path: str, owner: str = "", repo: str = "", params: dict | None = None):
     url = f"{GITHUB_API}{path}"
     try:
@@ -217,12 +260,7 @@ async def _get_json(path: str, owner: str = "", repo: str = "", params: dict | N
     if response.status_code == 410:
         raise GitHubGone("That item no longer exists (410), it was deleted or moved.")
     if response.status_code in (403, 429):
-        remaining = response.headers.get("x-ratelimit-remaining")
-        if remaining == "0" or response.status_code == 429:
-            raise GitHubError(
-                "GitHub rate limit reached. Wait a while, or set GITHUB_TOKEN."
-            )
-        raise GitHubError("GitHub refused the request (403).")
+        raise _limit_error(response)
     if response.status_code == 422:
         raise GitHubUnprocessable(
             "GitHub rejected the request (422). The repository may not exist, "

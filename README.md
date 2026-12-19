@@ -38,7 +38,7 @@ question -> local model (Ollama) -> MCP server (Python) -> GitHub REST API
 | `get_file_content(owner, repo, path="", ref=None)` | the text of a file (cut at 6000 characters) or the entries of a folder, empty `path` lists the top folder, `ref` is a branch, tag or commit, binary files and files over 1 MB are refused |
 | `hello(name)` | just checks that the server is running |
 
-All tools only read data. Errors (repo not found, rate limit, no connection, bad input) come back as a readable message instead of a crash.
+All tools only read data. Errors (repo not found, rate limit, no connection, bad input) come back as a readable message instead of a crash. [docs/tools.md](docs/tools.md) lists every tool with its arguments, defaults and result fields, it is generated from the server itself.
 
 Two things are checked on purpose:
 - `search_issues` and `search_code` always search the repo you named. Filters like `repo:`, `org:`, `user:` or `is:` inside the search text are refused, so a search can't be pointed somewhere else.
@@ -137,6 +137,7 @@ The tests use fake GitHub responses, so they don't need internet or a token.
 | `github_client.py` | calls the GitHub API, handles errors, pagination and input checks |
 | `models.py` | the Pydantic model of every tool result, the client checks its answers against them and the server publishes them as the output schema of each tool |
 | `chat.py` | connects the Ollama model to the tools |
+| `docs/tools.md` | every tool with arguments and result fields, made by `scripts/generate_tool_docs.py` (a test fails if it is out of date) |
 | `tests/` | pytest tests |
 | `learning/` | seven small scripts I wrote to learn the GitHub REST API before using it in the server |
 | `mcp_learning/` | a tiny calculator MCP server and clients, over stdio and over HTTP, plus a script that sends the raw messages |
@@ -163,8 +164,9 @@ The tests use fake GitHub responses, so they don't need internet or a token.
 | `Ollama took too long to answer` | On a CPU the model can take a minute to load into RAM on the first question. Ask again, and close other heavy programs if it keeps happening. |
 | `GitHub rejected the token (401)` | The token in `.env` is wrong, expired or was revoked. Create a new one and replace the line in `.env`. |
 | `list_my_repos needs a GITHUB_TOKEN in the .env file.` | That tool only works with a token, see "GitHub token" above. |
-| `GitHub rate limit reached` | 60 requests an hour without a token. Wait, or add a token for 5000 an hour. |
-| `GitHub refused the request (403)` | The token has no access to that repository. Check the token's repository access and permissions. |
+| `GitHub rate limit reached` | 60 requests an hour without a token, 5000 with one. The message says when it resets, or how many seconds to wait. Add a token if you have none. |
+| `GitHub's secondary rate limit was hit` | Too many requests in a short time, even with requests left for the hour. Wait the seconds the message gives, then ask again. |
+| `GitHub refused the request (403)` | The token has no access to that repository, or lacks a permission. Check the token's repository access and permissions. |
 | `Repository '...' was not found` | The name is misspelled, or the repo is private and the token cannot see it. |
 | `Issue #N was not found in owner/repo` | There is no issue with that number. If the repo itself were missing the message would say so. |
 | `Issue #N in owner/repo was deleted or moved` | GitHub answered 410 Gone, the issue was deleted or transferred to another repo. |

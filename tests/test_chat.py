@@ -580,3 +580,19 @@ def test_interactive_keeps_going_when_ollama_comes_back(monkeypatch, capsys):
     assert code == 0
     assert "Can't reach Ollama" in out
     assert "now it works" in out
+
+
+def test_utf8_output_lets_a_cp1252_console_print_any_character(monkeypatch):
+    import io
+
+    raw = io.BytesIO()
+    console = io.TextIOWrapper(raw, encoding="cp1252", errors="strict")
+    monkeypatch.setattr(chat.sys, "stdout", console)
+
+    with pytest.raises(UnicodeEncodeError):
+        print("\u2192 a \u201cquote\u201d", flush=True)
+
+    chat.use_utf8_output()
+    print("\u2192 a \u201cquote\u201d", flush=True)
+
+    assert "\u2192".encode("utf-8") in raw.getvalue()

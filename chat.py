@@ -105,6 +105,14 @@ async def answer(question, http, client, tools, history):
     return "I called too many tools without getting an answer."
 
 
+def use_utf8_output() -> None:
+    # the Windows console defaults to cp1252, so an answer with other characters
+    # (quotes, dashes, names) crashed print() with UnicodeEncodeError
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+
+
 async def main():
     server = StdioServerParameters(
         command=sys.executable,
@@ -139,4 +147,5 @@ async def main():
 
 
 if __name__ == "__main__":
+    use_utf8_output()
     sys.exit(asyncio.run(main()))

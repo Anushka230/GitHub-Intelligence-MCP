@@ -10,6 +10,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). The project has
 - `docs/architecture/overview.md`, `docs/api-documentation/README.md` and this changelog.
 
 ### Changed
+- Tool descriptions rewritten to about half the length, each starting with the question it answers. First tool choice of the local model: 45% -> 97% on the 16 test questions, 87% on 16 reworded ones.
+- Added `scripts/eval_tool_selection.py` to measure this.
+- `chat.py` prints answers as UTF-8, so the Windows console no longer crashes on some characters (#4).
 - `server.py` split into the `tools/` package: `repositories`, `issues`, `pull_requests`, `code`. A shared `tool_errors` decorator replaces the try/except repeated in every tool. Tool schemas and descriptions are unchanged (#2).
 
 ## Earlier work (2026-12-14 to 2026-12-17)

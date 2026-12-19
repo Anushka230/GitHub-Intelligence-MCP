@@ -133,7 +133,8 @@ The tests use fake GitHub responses, so they don't need internet or a token.
 
 | Path | Purpose |
 |---|---|
-| `server.py` | the MCP server and its tools |
+| `server.py` | starts the MCP server and registers the tools |
+| `tools/` | the MCP tools, one module per group: `repositories.py`, `issues.py`, `pull_requests.py`, `code.py`. `errors.py` turns GitHub errors into messages the model can read |
 | `github_client.py` | calls the GitHub API, handles errors, pagination and input checks |
 | `models.py` | the Pydantic model of every tool result, the client checks its answers against them and the server publishes them as the output schema of each tool |
 | `chat.py` | connects the Ollama model to the tools |

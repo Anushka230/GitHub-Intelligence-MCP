@@ -14,74 +14,51 @@ from tools.errors import tool_errors
 
 @tool_errors
 async def get_repository_details(owner: str, repo: str) -> RepositoryDetails:
-    """Get the details of one GitHub repository: description, language,
-    stars, forks, license, topics, default branch and last push date.
+    """Get the details of one repository: description, language, stars, forks, license, topics,
+    default branch and last push date. Use it for questions about a repository itself.
 
-    open_issues_and_prs is open issues AND open pull requests added together.
-    It is NOT the number of issues, use get_issue_counts for that.
-
-    owner: account that owns the repo, e.g. "python"
-    repo: repository name, e.g. "cpython"
+    open_issues_and_prs mixes issues and pull requests. To count issues use
+    get_issue_counts.
     """
     return await github_client.get_repository_details(owner, repo)
 
 
 @tool_errors
 async def search_repositories(query: str, sort: str = "best_match", limit: int = 10) -> RepositorySearchResult:
-    """Search public GitHub repositories by words. Returns total_count (all
-    matches) and repositories (the first `limit` of them) with full name,
-    description, language, stars, forks and last update.
+    """Find repositories by words or topic, for example "mcp server language:python". Use it
+    when no owner is named. Returns total_count and the first `limit` repositories.
 
-    To list the repositories of one known owner use get_repositories instead.
-    Filters like language:python, stars:>1000, topic:mcp or user:name can be
-    used in the query. The is: filter is not allowed.
-
-    query: the words to search for, e.g. "mcp server language:python"
+    limit: 1 to 30 (default 10)
     sort: best_match (default), stars, forks or updated
-    limit: how many repositories to return, 1 to 30 (default 10)
     """
     return await github_client.search_repositories(query, sort, limit)
 
 
 @tool_errors
 async def get_repository_languages(owner: str, repo: str) -> RepositoryLanguages:
-    """Get the programming languages used in a GitHub repository, biggest
-    first, each with the number of bytes of code and its share in percent.
-
-    owner: account that owns the repo, e.g. "python"
-    repo: repository name, e.g. "cpython"
+    """Get the programming languages a repository is written in, biggest first, with bytes of
+    code and percent. Use it for "what languages does this repo use?".
     """
     return await github_client.get_repository_languages(owner, repo)
 
 
 @tool_errors
 async def list_my_repos(limit: int = 30, include_private: StrictBool = False) -> list[RepositoryRow]:
-    """List the GitHub repositories owned by the user of this server (the owner
-    of the GITHUB_TOKEN), most recently updated first.
+    """List the public repositories of the user of this server (the owner of the GITHUB_TOKEN).
+    Use it only for "my repositories". For any other owner use get_repositories.
 
-    Only PUBLIC repositories are returned. Never set include_private to true
-    unless the user clearly asks for their private repositories.
-
-    Each repo has its name, description, language, stars, whether it is a fork
-    or archived, the last update date and its link.
-
-    limit: how many repos to return, 1 to 100 (default 30)
-    include_private: false (default) = public repos only, true = also private ones
+    limit: 1 to 100 (default 30)
+    include_private: keep false unless the user clearly asks for private repositories
     """
     return await github_client.list_my_repos(limit, include_private)
 
 
 @tool_errors
 async def get_repositories(owner: str, limit: int = 30, sort: str = "updated") -> list[RepositoryRow]:
-    """List the public repositories of any GitHub user or organization.
+    """List the public repositories of any user or organization. Use it for "what repositories
+    does X have?". For the user's own repositories use list_my_repos.
 
-    Use list_my_repos instead when the user asks about their OWN repositories.
-
-    Each repo has its name, description, language, stars, whether it is a fork
-    or archived, the last update date and its link.
-
-    owner: the user or organization name, for example "modelcontextprotocol"
-    limit: how many repos to return, 1 to 100 (default 30)
+    limit: 1 to 100 (default 30)
     sort: updated (default), created, pushed or name
     """
     return await github_client.get_repositories(owner, limit, sort)

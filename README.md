@@ -139,6 +139,7 @@ The tests use fake GitHub responses, so they don't need internet or a token.
 | `models.py` | the Pydantic model of every tool result, the client checks its answers against them and the server publishes them as the output schema of each tool |
 | `chat.py` | connects the Ollama model to the tools |
 | `docs/api-documentation/tools.md` | every tool with arguments and result fields, made by `scripts/generate_tool_docs.py` (a test fails if it is out of date) |
+| `scripts/eval_tool_selection.py` | asks the local model 16 questions and counts which tool it picks first (needs Ollama, `--paraphrased` uses other wording) |
 | `tests/` | pytest tests |
 | `learning/` | seven small scripts I wrote to learn the GitHub REST API before using it in the server |
 | `mcp_learning/` | a tiny calculator MCP server and clients, over stdio and over HTTP, plus a script that sends the raw messages |
@@ -147,7 +148,7 @@ The tests use fake GitHub responses, so they don't need internet or a token.
 
 ## Limits
 
-- `llama3.2:3b` is small. It usually picks the right tool, but it sometimes adds made-up arguments (`chat.py` filters those out), forgets optional ones, and its wording can be off, so check numbers that matter. `chat.py` has a line in its prompt that sends plain "latest issues" questions to `list_issues` and searches with words to `search_issues` with `sort=newest`. Without it the model called `search_issues` with an empty text, got an error and then invented an answer.
+- `llama3.2:3b` is small. With the current tool descriptions it picked the right tool first in 47 of 48 tries on my 16 test questions and 42 of 48 on 16 differently worded ones (before the rewrite: 22 of 48). It still misses sometimes, for example "how popular is this repo and what license does it use?" went to `search_repositories` instead of `get_repository_details`. It usually picks the right tool, but it sometimes adds made-up arguments (`chat.py` filters those out), forgets optional ones, and its wording can be off, so check numbers that matter. `chat.py` has a line in its prompt that sends plain "latest issues" questions to `list_issues` and searches with words to `search_issues` with `sort=newest`. Without it the model called `search_issues` with an empty text, got an error and then invented an answer.
 - Sometimes the model writes a tool call as plain text instead of making it, often with a tool name it invented (for example `list_pull_requests`). It happened in about half of my runs of "List the open pull requests in ...", and much less with other wording like "Are there any open pull requests in ...?". Asking again or rewording works. An extra sentence in the prompt did not help.
 - Issue and branch lookups read at most 5 pages of 100 items. If nothing matches in that range, the result is empty, even if a match exists further on.
 - GitHub's search is limited to 30 requests a minute with a token and 10 without. `search_issues` uses one search per call and `get_issue_counts` uses two. Code search has its own, lower limit (about 10 a minute), only looks at the default branch and works only with a token.

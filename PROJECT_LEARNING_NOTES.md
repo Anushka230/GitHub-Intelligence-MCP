@@ -855,6 +855,27 @@ Learned:
 
 Commands: `git switch -c`, `gh pr create --base`
 
+## Session 45: tool descriptions for the 3B model, merging Phase 4
+
+What I did:
+- Merged the four open pull requests in order (#1 rate limits, #2 tools package, #3 documentation, #4 UTF-8 fix). 1680 tests pass on `main`.
+- Ran real questions through the local model. One of five worked, and one crash was my bug: `print` on the Windows console failed on characters outside cp1252 (fixed in #4).
+- `scripts/eval_tool_selection.py`: asks the model each question with the real tools and counts the first tool it picks. Nothing is run, only Ollama.
+- Baseline: 22 of 48 (45%). Most misses were "no tool call", not a wrong tool. The tool text was about 4000 tokens, with owner and repo explained 20 times.
+- Rewrote the 20 descriptions: start with "Use it for <the question>", name the neighbouring tool, keep only argument hints the names do not give. Text went from about 10000 to 5000 characters.
+- After: 47 of 48 (97%) on the same questions. On 16 differently worded questions: 42 of 48 (87%). The difference is what tuning on my own wording bought.
+
+Still wrong: "how popular is X and what license" goes to `search_repositories` (3 of 3), "what is octocat working on" to the assignee tool only 1 of 3. I did not tune on the reworded set, because then it would stop being a test.
+
+Tests: 1679 pass, the generated docs file is regenerated.
+
+Learned:
+- Measure first: the baseline showed the problem was missing tool calls, not wrong ones, so shorter text was the right lever.
+- A second set of differently worded questions shows how much of a score is tuning. Here about 10 points.
+- A model that is told when to use a tool, and which tool to use instead, picks better than one that is only told what the tool returns.
+
+Commands: `gh pr merge --merge`, `gh pr edit --base`, `git worktree add`
+
 ## Next
 
-Run the local model questions for all the new tools when memory is free. Then the last review of Phase 4 against the new brief (19 tools, pagination, rate limits, secondary rate limits, timeouts, token not in logs).
+Phase 4 is done. Open ideas: fix the two weak questions above (try a description for `get_repository_details` that says "popularity, stars, license of one named repository"), run the eval again with 5 runs to see the spread, then Docker and the next phase of the brief.

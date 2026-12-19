@@ -1,0 +1,60 @@
+# Every service has a profile, so a plain `docker compose up` starts nothing by accident.
+#
+#   MCP server over stdio (what an MCP client such as Claude Desktop starts):
+#       docker compose run --rm -T server
+#   Ollama + chat client:
+#       docker compose --profile chat up -d ollama
+#       docker compose exec ollama ollama pull llama3.2:3b      # once
+#       docker compose run --rm chat
+#
+# GITHUB_TOKEN is read from the .env file (optional) and passed to the containers at run time.
+
+name: github-intelligence
+
+x-app: &app
+  build: .
+  image: github-intelligence-mcp:latest
+  env_file:
+    - path: .env
+      required: false
+  # the server only reads from GitHub: no writes, no extra rights
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  server:
+    <<: *app
+    profiles: ["mcp"]
+    stdin_open: true   # MCP over stdio needs an open stdin
+
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["chat"]
+    environment:
+      OLLAMA_MODELS: /models
+    volumes:
+      # set OLLAMA_MODELS_DIR to reuse models you already downloaded, for example E:/Dev/ollama-models,
+      # otherwise a named Docker volume is used
+      - ${OLLAMA_MODELS_DIR:-ollama-models}:/models
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  chat:
+    <<: *app
+    profiles: ["chat"]
+    command: ["chat.py"]
+    stdin_open: true
+    tty: true
+    environment:
+      OLLAMA_URL: http://ollama:11434/api/chat
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2:3b}
+    depends_on:
+      ollama:
+        condition: service_healthy
+
+volumes:
+  ollama-models:

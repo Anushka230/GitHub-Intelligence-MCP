@@ -48,9 +48,11 @@ async def search_issues(
     limit: int = 10,
     sort: str = "best_match",
 ) -> IssueSearchResult:
-    """Search the issues of one repository for words, for example "timeout" or "label:bug
-    crash". Use it only when the user gives words to look for. Returns total_count and the
-    first `limit` issues. The filters repo:, org:, user:, is: and state: are not allowed.
+    """Search the issues of one repository for words or a phrase in their text, for example
+    "timeout" or "crash on startup". Use it only when the user gives words to look for. To
+    filter by label use get_issues_by_label, by person use get_issues_by_assignee, by age
+    use get_old_issues. Returns total_count and the first `limit` issues. The filters repo:,
+    org:, user:, is: and state: are not allowed.
 
     state: open (default), closed or all
     limit: 1 to 30 (default 10)
@@ -61,8 +63,9 @@ async def search_issues(
 
 @tool_errors
 async def get_old_issues(owner: str, repo: str, days: int = 90, limit: int = 10) -> list[OldIssueRow]:
-    """List the open issues created at least `days` days ago, oldest first. Use it for old,
-    stale or forgotten issues.
+    """List the open issues that have been open for a long time: created at least `days` days
+    ago, oldest first. Use it for old, stale or forgotten issues, or "open for more than a
+    year" (a year is 365 days).
 
     days: 1 to 3650 (default 90)
     limit: 1 to 30 (default 10)
@@ -73,7 +76,7 @@ async def get_old_issues(owner: str, repo: str, days: int = 90, limit: int = 10)
 @tool_errors
 async def get_issues_by_label(owner: str, repo: str, label: str, state: str = "open", limit: int = 10) -> list[IssueRow]:
     """List the issues that have one label, for example "bug" or "good first issue". Use it for
-    "issues labeled X".
+    issues labeled, tagged or marked with a given label.
 
     state: open (default), closed or all
     limit: 1 to 30 (default 10)
@@ -86,7 +89,8 @@ async def get_issues_by_assignee(
     owner: str, repo: str, assignee: str, state: str = "open", limit: int = 10
 ) -> list[IssueRow]:
     """List the issues assigned to one person (GitHub username), or "none" for issues nobody
-    has. Use it for "issues assigned to X".
+    has. Use it for "issues assigned to X", "what is X working on", "which issues is X
+    responsible for" and for unassigned issues.
 
     state: open (default), closed or all
     limit: 1 to 30 (default 10)

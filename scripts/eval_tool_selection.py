@@ -161,7 +161,26 @@ HOLDOUT_CASES = [
 ]
 
 
-QUESTION_SETS = {"original": CASES, "paraphrased": PARAPHRASED_CASES, "fresh": FRESH_CASES, "unseen": UNSEEN_CASES, "targeted": TARGETED_CASES, "holdout": HOLDOUT_CASES}
+# written before the system prompt of chat.py was changed, to compare the prompt before and after
+CONFIRM_CASES = [
+    (f"Show me issues in {REPO} that were opened more than 2 years ago", "get_old_issues"),
+    (f"Any ancient open issues in {REPO}?", "get_old_issues"),
+    (f"Which tickets in {REPO} are over 6 months old?", "get_old_issues"),
+    (f"Which issues are still waiting for an owner in {REPO}?", "get_issues_by_assignee"),
+    (f"Which issues does torvalds own in {REPO}?", "get_issues_by_assignee"),
+    (f"What is the maintainer alice working on in {REPO}?", "get_issues_by_assignee"),
+    (f"What are the newest issues in {REPO}?", "list_issues"),
+    (f"Look for issues in {REPO} that talk about memory leaks", "search_issues"),
+    (f"Show me the issues in {REPO} marked as question", "get_issues_by_label"),
+    (f"What is the status of issue 4000 in {REPO}?", "get_issue_details"),
+    (f"How many closed issues does {REPO} have?", "get_issue_counts"),
+    (f"What happened in {REPO} this week? Show commits", "get_commits"),
+    (f"Show me the release branches of {REPO}", "get_branches"),
+    (f"Is {REPO} mostly Python or something else?", "get_repository_languages"),
+]
+
+
+QUESTION_SETS = {"original": CASES, "paraphrased": PARAPHRASED_CASES, "fresh": FRESH_CASES, "unseen": UNSEEN_CASES, "targeted": TARGETED_CASES, "holdout": HOLDOUT_CASES, "confirm": CONFIRM_CASES}
 
 
 async def first_choice(http, tools, question: str) -> str:

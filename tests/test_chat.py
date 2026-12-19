@@ -596,3 +596,34 @@ def test_utf8_output_lets_a_cp1252_console_print_any_character(monkeypatch):
     print("\u2192 a \u201cquote\u201d", flush=True)
 
     assert "\u2192".encode("utf-8") in raw.getvalue()
+
+
+def test_ollama_url_and_model_can_be_set_with_environment_variables(monkeypatch):
+    import importlib
+
+    monkeypatch.setenv("OLLAMA_URL", "http://ollama:11434/api/chat")
+    monkeypatch.setenv("OLLAMA_MODEL", "tiny:1b")
+    try:
+        importlib.reload(chat)
+        assert chat.OLLAMA_URL == "http://ollama:11434/api/chat"
+        assert chat.MODEL == "tiny:1b"
+    finally:
+        monkeypatch.undo()
+        importlib.reload(chat)
+
+    assert chat.OLLAMA_URL == "http://localhost:11434/api/chat"
+    assert chat.MODEL == "llama3.2:3b"
+
+
+def test_server_environment_passes_only_the_token(monkeypatch):
+    monkeypatch.setenv("GITHUB_TOKEN", "  ghp_fake  ")
+    monkeypatch.setenv("SOMETHING_ELSE", "x")
+
+    assert chat.server_environment() == {"GITHUB_TOKEN": "ghp_fake"}
+
+
+def test_server_environment_is_empty_without_a_token(monkeypatch):
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+
+    assert chat.server_environment() == {}
+

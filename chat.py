@@ -1,12 +1,14 @@
 import asyncio
+import os
 import sys
 from pathlib import Path
 
 import httpx
 from mcp import Client, StdioServerParameters
 
-OLLAMA_URL = "http://localhost:11434/api/chat"
-MODEL = "llama3.2:3b"
+# both can be changed with environment variables, Docker Compose sets them to reach the ollama service
+OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434/api/chat")
+MODEL = os.environ.get("OLLAMA_MODEL", "llama3.2:3b")
 MAX_ROUNDS = 5  # stop if the model keeps calling tools forever
 # an empty list comes back as no text at all, and the small model then tends to invent items
 EMPTY_RESULT_TEXT = "No results. The tool worked and the list is empty. Tell the user nothing was found, do not make up items."
@@ -24,6 +26,13 @@ SYSTEM_PROMPT = (
 
 class OllamaError(Exception):
     pass
+
+
+def server_environment() -> dict[str, str]:
+    # the MCP client gives the server process only a few safe variables, so the token has to be
+    # passed on on purpose. It goes to the server process only, never into a message for the model.
+    token = os.environ.get("GITHUB_TOKEN", "").strip()
+    return {"GITHUB_TOKEN": token} if token else {}
 
 
 def to_ollama_tools(mcp_tools):
@@ -118,6 +127,7 @@ async def main():
         command=sys.executable,
         args=[str(HERE / "server.py")],
         cwd=str(HERE),
+        env=server_environment(),
     )
 
     async with Client(server) as client, httpx.AsyncClient(timeout=300) as http:

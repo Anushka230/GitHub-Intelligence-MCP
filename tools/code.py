@@ -14,30 +14,21 @@ from tools.errors import tool_errors
 
 @tool_errors
 async def get_commits(owner: str, repo: str, limit: int = 10) -> list[CommitRow]:
-    """List the most recent commits of a public GitHub repository, newest first.
+    """List the most recent commits of a repository, newest first, with short hash, message,
+    author and date. Use it for "show the latest commits".
 
-    Each commit has a short hash, the first line of its message, the author's
-    name, the author's GitHub login (can be null) and the date.
-
-    owner: account that owns the repo, e.g. "python"
-    repo: repository name, e.g. "cpython"
-    limit: how many commits to return, 1 to 30 (default 10)
+    limit: 1 to 30 (default 10)
     """
     return await github_client.get_commits(owner, repo, limit)
 
 
 @tool_errors
 async def get_commit_details(owner: str, repo: str, ref: str | None = None, limit: int = 30) -> CommitDetails:
-    """Get one commit of a GitHub repository: full message, author, date,
-    number of parents (2 or more is a merge), added and deleted lines, and the
-    files it changed with status and line counts. The code changes themselves
-    are not shown.
+    """Get one commit: full message, author, date, added and deleted lines and the files it
+    changed. Use it for "what did commit abc1234 change?". To list recent commits use
+    get_commits.
 
-    To list recent commits use get_commits.
-
-    owner: account that owns the repo, e.g. "python"
-    repo: repository name, e.g. "cpython"
-    ref: a commit hash (short or full), branch or tag. Default is the latest commit of the default branch.
+    ref: commit hash, branch or tag (default: the latest commit of the default branch)
     limit: how many changed files to list, 1 to 100 (default 30)
     """
     return await github_client.get_commit_details(owner, repo, ref, limit)
@@ -47,52 +38,35 @@ async def get_commit_details(owner: str, repo: str, ref: str | None = None, limi
 async def get_branches(
     owner: str, repo: str, limit: int = 30, search: str | None = None
 ) -> list[BranchRow]:
-    """List the branches of a public GitHub repository, in alphabetical order.
+    """List the branches of a repository in alphabetical order, with the protected flag and the
+    latest commit. Use it for "which branches exist?".
 
-    Each branch has its name, whether it is protected, and the short hash of
-    its latest commit. Use search to find branches whose name contains some
-    text (not case sensitive), e.g. "login".
-
-    owner: account that owns the repo, e.g. "python"
-    repo: repository name, e.g. "cpython"
-    limit: how many branches to return, 1 to 100 (default 30)
-    search: only return branches whose name contains this text (optional)
+    search: only branches whose name contains this text (optional)
+    limit: 1 to 100 (default 30)
     """
     return await github_client.get_branches(owner, repo, limit, search)
 
 
 @tool_errors
 async def get_file_content(owner: str, repo: str, path: str = "", ref: str | None = None) -> FileContent | DirectoryListing:
-    """Read a text file from a repository, or list the files of a folder.
+    """Read a text file of a repository, or list the files of a folder. Use it for "show the
+    README" or "what is in the docs folder". Long files are cut, binary files and files over
+    1 MB are refused.
 
-    For a file you get its text (long files are cut, truncated says so) and its
-    size in bytes. For a folder you get its entries, each a file or a directory.
-    Leave path empty to list the top folder of the repository. Binary files and
-    files over 1 MB are refused.
-
-    owner: account that owns the repo, e.g. "modelcontextprotocol"
-    repo: repository name, e.g. "python-sdk"
-    path: file or folder, e.g. "README.md" or "docs" (default: the top folder)
-    ref: branch, tag or commit to read (default: the default branch)
+    path: file or folder (empty = the top folder)
+    ref: branch, tag or commit (default: the default branch)
     """
     return await github_client.get_file_content(owner, repo, path, ref)
 
 
 @tool_errors
 async def search_code(owner: str, repo: str, query: str, limit: int = 10) -> CodeSearchResult:
-    """Search the code of one GitHub repository for words. Returns total_count
-    (all matching files), incomplete_results (true when GitHub gave only part
-    of them) and results (the first `limit` files: path, name and link).
+    """Search the code of one repository for words, for example "def main language:python". Use
+    it for "where is X used in the code?". It returns the matching files, not the lines, so
+    read one with get_file_content. Needs a GITHUB_TOKEN and only searches the default
+    branch.
 
-    Only the default branch is searched, and it needs a GITHUB_TOKEN. GitHub
-    allows few code searches per minute. The filters repo:, org:, user:, is:,
-    type: and state: are not allowed in the query, but path:, language: and
-    extension: can be used. To read a file found here use get_file_content.
-
-    owner: account that owns the repo, e.g. "python"
-    repo: repository name, e.g. "cpython"
-    query: the words to look for, e.g. "def main language:python"
-    limit: how many files to return, 1 to 30 (default 10)
+    limit: 1 to 30 (default 10)
     """
     return await github_client.search_code(owner, repo, query, limit)
 

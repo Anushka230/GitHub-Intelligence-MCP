@@ -8,15 +8,10 @@ Every tool only reads data. The text under each name is what the model reads as 
 ### get_repositories
 
 ```text
-List the public repositories of any GitHub user or organization.
+List the public repositories of any user or organization. Use it for "what repositories
+does X have?". For the user's own repositories use list_my_repos.
 
-Use list_my_repos instead when the user asks about their OWN repositories.
-
-Each repo has its name, description, language, stars, whether it is a fork
-or archived, the last update date and its link.
-
-owner: the user or organization name, for example "modelcontextprotocol"
-limit: how many repos to return, 1 to 100 (default 30)
+limit: 1 to 100 (default 30)
 sort: updated (default), created, pushed or name
 ```
 
@@ -31,14 +26,11 @@ Returns: list of [RepositoryRow](#repositoryrow)
 ### get_repository_details
 
 ```text
-Get the details of one GitHub repository: description, language,
-stars, forks, license, topics, default branch and last push date.
+Get the details of one repository: description, language, stars, forks, license, topics,
+default branch and last push date. Use it for questions about a repository itself.
 
-open_issues_and_prs is open issues AND open pull requests added together.
-It is NOT the number of issues, use get_issue_counts for that.
-
-owner: account that owns the repo, e.g. "python"
-repo: repository name, e.g. "cpython"
+open_issues_and_prs mixes issues and pull requests. To count issues use
+get_issue_counts.
 ```
 
 | Argument | Type | Default |
@@ -51,17 +43,11 @@ Returns: [RepositoryDetails](#repositorydetails)
 ### search_repositories
 
 ```text
-Search public GitHub repositories by words. Returns total_count (all
-matches) and repositories (the first `limit` of them) with full name,
-description, language, stars, forks and last update.
+Find repositories by words or topic, for example "mcp server language:python". Use it
+when no owner is named. Returns total_count and the first `limit` repositories.
 
-To list the repositories of one known owner use get_repositories instead.
-Filters like language:python, stars:>1000, topic:mcp or user:name can be
-used in the query. The is: filter is not allowed.
-
-query: the words to search for, e.g. "mcp server language:python"
+limit: 1 to 30 (default 10)
 sort: best_match (default), stars, forks or updated
-limit: how many repositories to return, 1 to 30 (default 10)
 ```
 
 | Argument | Type | Default |
@@ -75,11 +61,8 @@ Returns: [RepositorySearchResult](#repositorysearchresult)
 ### get_repository_languages
 
 ```text
-Get the programming languages used in a GitHub repository, biggest
-first, each with the number of bytes of code and its share in percent.
-
-owner: account that owns the repo, e.g. "python"
-repo: repository name, e.g. "cpython"
+Get the programming languages a repository is written in, biggest first, with bytes of
+code and percent. Use it for "what languages does this repo use?".
 ```
 
 | Argument | Type | Default |
@@ -94,15 +77,8 @@ Returns: [RepositoryLanguages](#repositorylanguages)
 ### get_issue_counts
 
 ```text
-Count the issues of a repository: how many are open, how many are closed
-and the total.
-
-Use this when the user asks HOW MANY issues a repository has. Pull requests
-are NOT counted, they are not issues. If the repository has issues turned
-off, the counts are 0 and issues_enabled is false.
-
-owner: account that owns the repo, e.g. "modelcontextprotocol"
-repo: repository name, e.g. "python-sdk"
+Count the issues of a repository: open, closed and total. Use it for "how many issues
+does this repo have?". Pull requests are not issues and are not counted.
 ```
 
 | Argument | Type | Default |
@@ -115,17 +91,12 @@ Returns: [IssueCounts](#issuecounts)
 ### list_issues
 
 ```text
-List the issues of a GitHub repository, newest first (pull requests are
-not included). Each issue has its number, title, state, author, labels,
-comment count and dates.
+List the issues of a repository, newest first, without pull requests. Use it for "show
+the latest issues". To count issues use get_issue_counts, to look for words use
+search_issues.
 
-To count issues use get_issue_counts, to find issues by words use
-search_issues, to read one issue use get_issue_details.
-
-owner: account that owns the repo, e.g. "python"
-repo: repository name, e.g. "cpython"
 state: open (default), closed or all
-limit: how many issues to return, 1 to 30 (default 10)
+limit: 1 to 30 (default 10)
 ```
 
 | Argument | Type | Default |
@@ -140,15 +111,8 @@ Returns: list of [IssueRow](#issuerow)
 ### get_issue_details
 
 ```text
-Get the full details of ONE issue by its number: title, state, author,
-labels, assignees, milestone, number of comments, dates and the text
-(long text is cut, body_truncated says so).
-
-A pull request number is refused with a message, it is not an issue.
-
-owner: account that owns the repo, e.g. "modelcontextprotocol"
-repo: repository name, e.g. "python-sdk"
-number: the issue number, e.g. 4131
+Get one issue by its number: title, state, author, labels, assignees, comments, dates
+and text. Use it for "show issue 42". A pull request number is refused.
 ```
 
 | Argument | Type | Default |
@@ -162,21 +126,13 @@ Returns: [IssueDetails](#issuedetails)
 ### search_issues
 
 ```text
-Search the issues (not pull requests) of one public GitHub repository.
+Search the issues of one repository for words, for example "timeout" or "label:bug
+crash". Use it only when the user gives words to look for. Returns total_count and the
+first `limit` issues. The filters repo:, org:, user:, is: and state: are not allowed.
 
-Returns total_count (all matches) and issues (the first `limit` of them,
-in the order given by sort). Search is limited to this repository, and
-filters like repo:, org:, user:, is: and state: are not allowed in the
-query text. Filters such as label:bug or author:name can be used.
-
-owner: account that owns the repo, e.g. "python"
-repo: repository name, e.g. "cpython"
-query: the words to search for, e.g. "timeout" or "label:bug crash"
-state: "open" (default), "closed" or "all"
-limit: how many issues to return, 1 to 30 (default 10)
-sort: "best_match" (default), "newest" (most recently created first)
-      or "updated" (most recent activity first). Use "newest" when the
-      user asks for the newest or latest issues.
+state: open (default), closed or all
+limit: 1 to 30 (default 10)
+sort: best_match (default), newest or updated. Use newest for the latest matches.
 ```
 
 | Argument | Type | Default |
@@ -193,14 +149,11 @@ Returns: [IssueSearchResult](#issuesearchresult)
 ### get_old_issues
 
 ```text
-List the open issues of a GitHub repository that were created at least
-`days` days ago, the oldest first (pull requests are not included). Each
-issue also has age_days. Use it to find old, forgotten issues.
+List the open issues created at least `days` days ago, oldest first. Use it for old,
+stale or forgotten issues.
 
-owner: account that owns the repo, e.g. "python"
-repo: repository name, e.g. "cpython"
-days: minimum age in days, 1 to 3650 (default 90)
-limit: how many issues to return, 1 to 30 (default 10)
+days: 1 to 3650 (default 90)
+limit: 1 to 30 (default 10)
 ```
 
 | Argument | Type | Default |
@@ -215,14 +168,11 @@ Returns: list of [OldIssueRow](#oldissuerow)
 ### get_issues_by_label
 
 ```text
-List the issues of a GitHub repository that have one label, newest
-first (pull requests are not included).
+List the issues that have one label, for example "bug" or "good first issue". Use it for
+"issues labeled X".
 
-owner: account that owns the repo, e.g. "python"
-repo: repository name, e.g. "cpython"
-label: exactly one label name, e.g. "bug" or "good first issue"
 state: open (default), closed or all
-limit: how many issues to return, 1 to 30 (default 10)
+limit: 1 to 30 (default 10)
 ```
 
 | Argument | Type | Default |
@@ -238,14 +188,11 @@ Returns: list of [IssueRow](#issuerow)
 ### get_issues_by_assignee
 
 ```text
-List the issues of a GitHub repository that are assigned to one person,
-newest first (pull requests are not included).
+List the issues assigned to one person (GitHub username), or "none" for issues nobody
+has. Use it for "issues assigned to X".
 
-owner: account that owns the repo, e.g. "python"
-repo: repository name, e.g. "cpython"
-assignee: the GitHub username, or "none" for issues nobody is assigned to
 state: open (default), closed or all
-limit: how many issues to return, 1 to 30 (default 10)
+limit: 1 to 30 (default 10)
 ```
 
 | Argument | Type | Default |
@@ -263,16 +210,11 @@ Returns: list of [IssueRow](#issuerow)
 ### get_pull_requests
 
 ```text
-List the pull requests of a repository, newest first.
+List the pull requests of a repository, newest first, with state (open, merged or
+closed), draft flag, author and branches. Use it for "are there open pull requests?".
 
-Each pull request has its number, title, state (open, merged or closed
-without merging), whether it is a draft, author, head branch (the changes)
-and base branch (where they would go), labels, dates and link.
-
-owner: account that owns the repo, e.g. "modelcontextprotocol"
-repo: repository name, e.g. "python-sdk"
 state: open (default), closed (merged and unmerged) or all
-limit: how many to return, 1 to 100 (default 10)
+limit: 1 to 100 (default 10)
 ```
 
 | Argument | Type | Default |
@@ -287,18 +229,9 @@ Returns: list of [PullRequestRow](#pullrequestrow)
 ### get_pull_request_details
 
 ```text
-Get one pull request of a GitHub repository: state (open, merged or
-closed), draft flag, author, head and base branch, labels, assignees,
-requested reviewers, milestone, whether it can be merged, number of
-commits, added and deleted lines, changed files, comment counts, dates
-and the description (cut at 2000 characters).
-
-To see which files changed use get_pull_request_files. To list pull
-requests use get_pull_requests. For an issue use get_issue_details.
-
-owner: account that owns the repo, e.g. "python"
-repo: repository name, e.g. "cpython"
-number: the pull request number, e.g. 123
+Get one pull request by its number: state, author, branches, reviewers, whether it can
+be merged, commits, added and deleted lines, changed files and description. Use it for
+"tell me about PR 123". For its file list use get_pull_request_files.
 ```
 
 | Argument | Type | Default |
@@ -312,14 +245,10 @@ Returns: [PullRequestDetails](#pullrequestdetails)
 ### get_pull_request_files
 
 ```text
-List the files changed by one pull request, each with its status
-(added, modified, removed, renamed), added lines, deleted lines and the
-old name for a renamed file. The code changes themselves are not shown.
+List the files changed by one pull request, with status and added and deleted lines. Use
+it for "which files did PR 123 change?".
 
-owner: account that owns the repo, e.g. "python"
-repo: repository name, e.g. "cpython"
-number: the pull request number, e.g. 123
-limit: how many files to return, 1 to 100 (default 30)
+limit: 1 to 100 (default 30)
 ```
 
 | Argument | Type | Default |
@@ -336,14 +265,10 @@ Returns: list of [ChangedFile](#changedfile)
 ### get_commits
 
 ```text
-List the most recent commits of a public GitHub repository, newest first.
+List the most recent commits of a repository, newest first, with short hash, message,
+author and date. Use it for "show the latest commits".
 
-Each commit has a short hash, the first line of its message, the author's
-name, the author's GitHub login (can be null) and the date.
-
-owner: account that owns the repo, e.g. "python"
-repo: repository name, e.g. "cpython"
-limit: how many commits to return, 1 to 30 (default 10)
+limit: 1 to 30 (default 10)
 ```
 
 | Argument | Type | Default |
@@ -357,16 +282,11 @@ Returns: list of [CommitRow](#commitrow)
 ### get_commit_details
 
 ```text
-Get one commit of a GitHub repository: full message, author, date,
-number of parents (2 or more is a merge), added and deleted lines, and the
-files it changed with status and line counts. The code changes themselves
-are not shown.
+Get one commit: full message, author, date, added and deleted lines and the files it
+changed. Use it for "what did commit abc1234 change?". To list recent commits use
+get_commits.
 
-To list recent commits use get_commits.
-
-owner: account that owns the repo, e.g. "python"
-repo: repository name, e.g. "cpython"
-ref: a commit hash (short or full), branch or tag. Default is the latest commit of the default branch.
+ref: commit hash, branch or tag (default: the latest commit of the default branch)
 limit: how many changed files to list, 1 to 100 (default 30)
 ```
 
@@ -382,16 +302,11 @@ Returns: [CommitDetails](#commitdetails)
 ### get_branches
 
 ```text
-List the branches of a public GitHub repository, in alphabetical order.
+List the branches of a repository in alphabetical order, with the protected flag and the
+latest commit. Use it for "which branches exist?".
 
-Each branch has its name, whether it is protected, and the short hash of
-its latest commit. Use search to find branches whose name contains some
-text (not case sensitive), e.g. "login".
-
-owner: account that owns the repo, e.g. "python"
-repo: repository name, e.g. "cpython"
-limit: how many branches to return, 1 to 100 (default 30)
-search: only return branches whose name contains this text (optional)
+search: only branches whose name contains this text (optional)
+limit: 1 to 100 (default 30)
 ```
 
 | Argument | Type | Default |
@@ -406,17 +321,12 @@ Returns: list of [BranchRow](#branchrow)
 ### get_file_content
 
 ```text
-Read a text file from a repository, or list the files of a folder.
+Read a text file of a repository, or list the files of a folder. Use it for "show the
+README" or "what is in the docs folder". Long files are cut, binary files and files over
+1 MB are refused.
 
-For a file you get its text (long files are cut, truncated says so) and its
-size in bytes. For a folder you get its entries, each a file or a directory.
-Leave path empty to list the top folder of the repository. Binary files and
-files over 1 MB are refused.
-
-owner: account that owns the repo, e.g. "modelcontextprotocol"
-repo: repository name, e.g. "python-sdk"
-path: file or folder, e.g. "README.md" or "docs" (default: the top folder)
-ref: branch, tag or commit to read (default: the default branch)
+path: file or folder (empty = the top folder)
+ref: branch, tag or commit (default: the default branch)
 ```
 
 | Argument | Type | Default |
@@ -431,19 +341,12 @@ Returns: [FileContent](#filecontent) or [DirectoryListing](#directorylisting)
 ### search_code
 
 ```text
-Search the code of one GitHub repository for words. Returns total_count
-(all matching files), incomplete_results (true when GitHub gave only part
-of them) and results (the first `limit` files: path, name and link).
+Search the code of one repository for words, for example "def main language:python". Use
+it for "where is X used in the code?". It returns the matching files, not the lines, so
+read one with get_file_content. Needs a GITHUB_TOKEN and only searches the default
+branch.
 
-Only the default branch is searched, and it needs a GITHUB_TOKEN. GitHub
-allows few code searches per minute. The filters repo:, org:, user:, is:,
-type: and state: are not allowed in the query, but path:, language: and
-extension: can be used. To read a file found here use get_file_content.
-
-owner: account that owns the repo, e.g. "python"
-repo: repository name, e.g. "cpython"
-query: the words to look for, e.g. "def main language:python"
-limit: how many files to return, 1 to 30 (default 10)
+limit: 1 to 30 (default 10)
 ```
 
 | Argument | Type | Default |
@@ -460,17 +363,11 @@ Returns: [CodeSearchResult](#codesearchresult)
 ### list_my_repos
 
 ```text
-List the GitHub repositories owned by the user of this server (the owner
-of the GITHUB_TOKEN), most recently updated first.
+List the public repositories of the user of this server (the owner of the GITHUB_TOKEN).
+Use it only for "my repositories". For any other owner use get_repositories.
 
-Only PUBLIC repositories are returned. Never set include_private to true
-unless the user clearly asks for their private repositories.
-
-Each repo has its name, description, language, stars, whether it is a fork
-or archived, the last update date and its link.
-
-limit: how many repos to return, 1 to 100 (default 30)
-include_private: false (default) = public repos only, true = also private ones
+limit: 1 to 100 (default 30)
+include_private: keep false unless the user clearly asks for private repositories
 ```
 
 | Argument | Type | Default |

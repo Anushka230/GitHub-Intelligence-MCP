@@ -1,0 +1,10 @@
+# allowlist: nothing goes into the image unless it is listed here,
+# so secrets (.env), the virtual environment and git history can never leak in
+*
+!requirements.txt
+!server.py
+!chat.py
+!github_client.py
+!models.py
+!tools/
+**/__pycache__

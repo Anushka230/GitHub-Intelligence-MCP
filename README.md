@@ -129,6 +129,35 @@ python -m pytest
 
 The tests use fake GitHub responses, so they don't need internet or a token.
 
+## Running it with Docker
+
+Needs Docker with Compose. The token is optional and is never baked into the image.
+
+```
+docker build -t github-intelligence-mcp .
+```
+
+**As an MCP server** (what an MCP client such as Claude Desktop starts). Put `GITHUB_TOKEN=...` in `.env`, or pass `-e GITHUB_TOKEN`:
+
+```
+docker compose run --rm -T server
+docker run -i --rm -e GITHUB_TOKEN github-intelligence-mcp
+```
+
+For an MCP client config, the command is `docker` and the arguments are `run -i --rm -e GITHUB_TOKEN github-intelligence-mcp`.
+
+**With the local model** (Ollama runs in a container too):
+
+```
+docker compose --profile chat up -d ollama
+docker compose exec ollama ollama pull llama3.2:3b
+docker compose run --rm chat
+```
+
+Models are kept in a Docker volume. To reuse models you already downloaded, set `OLLAMA_MODELS_DIR` first, for example `OLLAMA_MODELS_DIR=E:/Dev/ollama-models`. Ollama in a container runs on the CPU only.
+
+`python scripts/docker_smoke_test.py` starts the built image, lists the tools, calls `hello` and checks that the image has no `.env` file. CI runs it on every push.
+
 ## What's in the repo
 
 | Path | Purpose |
@@ -140,6 +169,8 @@ The tests use fake GitHub responses, so they don't need internet or a token.
 | `chat.py` | connects the Ollama model to the tools |
 | `docs/api-documentation/tools.md` | every tool with arguments and result fields, made by `scripts/generate_tool_docs.py` (a test fails if it is out of date) |
 | `scripts/eval_tool_selection.py` | asks the local model 16 questions and counts which tool it picks first (needs Ollama, `--paraphrased` uses other wording) |
+| `Dockerfile`, `docker-compose.yml`, `.dockerignore` | one image for the server and the chat client, and a Compose file with the server, Ollama and chat services |
+| `scripts/docker_smoke_test.py` | starts the built image as an MCP server and checks it answers |
 | `tests/` | pytest tests |
 | `learning/` | seven small scripts I wrote to learn the GitHub REST API before using it in the server |
 | `mcp_learning/` | a tiny calculator MCP server and clients, over stdio and over HTTP, plus a script that sends the raw messages |

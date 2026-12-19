@@ -28,3 +28,21 @@ jobs:
       # the tests are offline (fake GitHub, fake Ollama), so no token is needed
       - name: Run tests
         run: python -m pytest -q
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build the image
+        run: docker build -t github-intelligence-mcp .
+
+      # starts the container as an MCP server, lists the tools and calls hello, no token needed
+      - name: Smoke test the image
+        run: |
+          pip install -r requirements.txt
+          python scripts/docker_smoke_test.py github-intelligence-mcp

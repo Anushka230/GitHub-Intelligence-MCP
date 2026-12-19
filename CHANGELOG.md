@@ -5,6 +5,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). The project has
 ## [Unreleased]
 
 ### Added
+- Docker support: `Dockerfile`, allowlist `.dockerignore`, `docker-compose.yml` (server, ollama and chat services), `scripts/docker_smoke_test.py` and a CI job that builds the image and runs it.
+- `chat.py` reads `OLLAMA_URL` and `OLLAMA_MODEL` from the environment and passes `GITHUB_TOKEN` to the server process only.
 - Rate-limit handling that tells apart the primary limit (with reset time), the secondary limit (with retry-after seconds) and a plain 403 (#1).
 - `docs/api-documentation/tools.md`, generated from the registered tools, with a test that fails when it is stale (#1).
 - `docs/architecture/overview.md`, `docs/api-documentation/README.md` and this changelog.

@@ -158,6 +158,25 @@ Models are kept in a Docker volume. To reuse models you already downloaded, set 
 
 `python scripts/docker_smoke_test.py` starts the built image, lists the tools, calls `hello` and checks that the image has no `.env` file. CI runs it on every push.
 
+## Using the MCP client
+
+`mcp_client/` is a small, reusable MCP client. `chat.py` uses it, and so can a backend or a script. It starts the server, discovers the tools, checks the arguments against their schema and calls them with timeouts:
+
+```python
+import asyncio
+from mcp_client import McpClient, github_server_config
+
+async def main():
+    async with McpClient(github_server_config()) as client:
+        print([tool.name for tool in await client.list_tools()])
+        result = await client.call_tool("get_branches", {"owner": "python", "repo": "cpython", "limit": 5})
+        print(result.text if result.is_error else result.data)
+
+asyncio.run(main())
+```
+
+A tool that fails ("repository not found") comes back as a result with `is_error`, a crashed server or a timeout raises an exception. Reference: [docs/api-documentation/mcp-client.md](docs/api-documentation/mcp-client.md), flow diagrams: [docs/architecture/mcp-client.md](docs/architecture/mcp-client.md).
+
 ## What's in the repo
 
 | Path | Purpose |
@@ -166,7 +185,8 @@ Models are kept in a Docker volume. To reuse models you already downloaded, set 
 | `tools/` | the MCP tools, one module per group: `repositories.py`, `issues.py`, `pull_requests.py`, `code.py`. `errors.py` turns GitHub errors into messages the model can read |
 | `github_client.py` | calls the GitHub API, handles errors, pagination and input checks |
 | `models.py` | the Pydantic model of every tool result, the client checks its answers against them and the server publishes them as the output schema of each tool |
-| `chat.py` | connects the Ollama model to the tools |
+| `mcp_client/` | the reusable MCP client: connection, tool discovery, argument checks, timeouts, typed results and errors |
+| `chat.py` | connects the Ollama model to the tools, through `mcp_client` |
 | `docs/api-documentation/tools.md` | every tool with arguments and result fields, made by `scripts/generate_tool_docs.py` (a test fails if it is out of date) |
 | `scripts/eval_tool_selection.py` | asks the local model 16 questions and counts which tool it picks first (needs Ollama, `--paraphrased` uses other wording) |
 | `Dockerfile`, `docker-compose.yml`, `.dockerignore` | one image for the server and the chat client, and a Compose file with the server, Ollama and chat services |

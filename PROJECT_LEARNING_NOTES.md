@@ -914,6 +914,29 @@ Learned:
 
 Commands: `git checkout -- tools`, `--set holdout`
 
+## Session 48: Phase 5, the MCP client
+
+What I did:
+- `mcp_client/` package: `McpClient` (connect, list_tools, call_tool, close, async with), `ServerConfig`, `ToolRegistry`, `ToolInfo`, `ToolResult`, argument validation, timeouts, logging, nine exception classes. `chat.py` now uses it, so there is one client implementation.
+- Design: a tool that fails comes back as `ToolResult(is_error=True)` because the model needs the text, only connection, timeout and protocol problems raise.
+- Tests: 76 new (units, stdio against a stub server that fails, hangs and crashes, the GitHub server over stdio, in-process with fake GitHub). 1763 pass.
+- Docs: `docs/architecture/mcp-client.md` (component, sequence and state diagrams in Mermaid), `docs/api-documentation/mcp-client.md`, README, changelog, Docker image includes the package.
+
+Three things went wrong first and the tests or a real run showed them:
+- My first version put `anyio.fail_after` around the SDK connection. The connection outlives the block, so anyio refused ("exit a cancel scope that isn't the current one"). The fix is a background task that owns the connection for its whole life. That also removed the rule that connect and close must run in one task.
+- On Python 3.10 `asyncio.TimeoutError` is not `TimeoutError`. My error translation missed `wait_for` timeouts, a test on the 3.10 venv found it.
+- A real chat run: the model sent `"limit": "30"`. The server accepts that, my strict schema check refused it and the model gave up. Validation now converts text that looks like a number or a boolean, like the server does.
+
+Learned:
+- A long-lived context manager cannot live inside a short cancel scope. Give it its own task.
+- A client for a language model must be as forgiving as the server about types, or it makes the model worse.
+- Run the real thing once (chat with Ollama) after the unit tests pass, it found the third problem.
+- Stdio tests cost 4 seconds each on this disk. Test tool behaviour in-process, keep stdio for what needs a process.
+
+Not done: only the stdio transport exists. A second transport and a manager for several servers are prepared (`transport` field, registry per server) but not built, nothing needs them yet.
+
+Commands: `asyncio.create_task`, `anyio.fail_after`, `asyncio.wait`, `pytest --collect-only`
+
 ## Next
 
-Phase 4 and Docker are done. Open ideas: try the `ollama` and `chat` Docker services for real (needs disk space for the Ollama image), look at the two remaining weak questions (who changed X recently, show the newest issues), run the original and reworded sets again with the new prompt, then the next phase of the brief.
+Phase 5 is done. Open ideas: try the `ollama` and `chat` Docker services for real (needs disk space for the Ollama image), a manager for several MCP servers and a second transport when something needs them, the two weak model questions (who changed X recently, show the newest issues), then the next phase of the brief (the FastAPI backend will use `mcp_client`).

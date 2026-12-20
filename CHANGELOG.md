@@ -5,6 +5,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). The project has
 ## [Unreleased]
 
 ### Added
+- `mcp_client` package: a reusable MCP client (`McpClient` with `connect`, `list_tools`, `call_tool`, `close`), `ServerConfig`, `ToolRegistry`, typed `ToolInfo` and `ToolResult`, argument validation, timeouts, logging and one exception class per failure. Documented with flow diagrams in `docs/architecture/mcp-client.md` and `docs/api-documentation/mcp-client.md`.
 - Docker support: `Dockerfile`, allowlist `.dockerignore`, `docker-compose.yml` (server, ollama and chat services), `scripts/docker_smoke_test.py` and a CI job that builds the image and runs it.
 - `chat.py` reads `OLLAMA_URL` and `OLLAMA_MODEL` from the environment and passes `GITHUB_TOKEN` to the server process only.
 - Rate-limit handling that tells apart the primary limit (with reset time), the secondary limit (with retry-after seconds) and a plain 403 (#1).
@@ -12,6 +13,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). The project has
 - `docs/architecture/overview.md`, `docs/api-documentation/README.md` and this changelog.
 
 ### Changed
+- `chat.py` uses `McpClient`. A wrong argument or unknown tool from the model goes back to it as the tool message, a lost server or a timeout prints the reason.
+- The Docker image includes `mcp_client/`. `requirements.txt` lists `anyio` and `jsonschema`, which are imported directly.
 - Tool descriptions of `search_issues`, `get_old_issues`, `get_issues_by_label`, `get_issues_by_assignee`, `get_repository_details`, `get_repository_languages` and `search_repositories` reworded after measuring which tool the local model picks.
 - `SYSTEM_PROMPT` in `chat.py` sends old, assigned and labeled issue questions to their own tools. First tool choice on a set written before the change: 66% -> 93%.
 - Tool descriptions rewritten to about half the length, each starting with the question it answers. First tool choice of the local model: 45% -> 97% on the 16 test questions, 87% on 16 reworded ones.

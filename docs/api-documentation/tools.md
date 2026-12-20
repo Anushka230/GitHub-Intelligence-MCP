@@ -26,8 +26,10 @@ Returns: list of [RepositoryRow](#repositoryrow)
 ### get_repository_details
 
 ```text
-Get the details of one repository: description, language, stars, forks, license, topics,
-default branch and last push date. Use it for questions about a repository itself.
+Get the details of one named repository: description, language, stars, forks, license,
+topics, default branch, owner and last push date. Use it for any question about that
+repository itself, such as how popular it is, what license it uses or when it was last
+updated.
 
 open_issues_and_prs mixes issues and pull requests. To count issues use
 get_issue_counts.
@@ -44,7 +46,8 @@ Returns: [RepositoryDetails](#repositorydetails)
 
 ```text
 Find repositories by words or topic, for example "mcp server language:python". Use it
-when no owner is named. Returns total_count and the first `limit` repositories.
+only to discover repositories when the user has not named one specific repository.
+Returns total_count and the first `limit` repositories.
 
 limit: 1 to 30 (default 10)
 sort: best_match (default), stars, forks or updated
@@ -62,7 +65,8 @@ Returns: [RepositorySearchResult](#repositorysearchresult)
 
 ```text
 Get the programming languages a repository is written in, biggest first, with bytes of
-code and percent. Use it for "what languages does this repo use?".
+code and percent. Use it for "what languages does this repo use?" or "what is its tech
+stack?".
 ```
 
 | Argument | Type | Default |
@@ -126,9 +130,11 @@ Returns: [IssueDetails](#issuedetails)
 ### search_issues
 
 ```text
-Search the issues of one repository for words, for example "timeout" or "label:bug
-crash". Use it only when the user gives words to look for. Returns total_count and the
-first `limit` issues. The filters repo:, org:, user:, is: and state: are not allowed.
+Search the issues of one repository for words or a phrase in their text, for example
+"timeout" or "crash on startup". Use it only when the user gives words to look for. To
+filter by label use get_issues_by_label, by person use get_issues_by_assignee, by age
+use get_old_issues. Returns total_count and the first `limit` issues. The filters repo:,
+org:, user:, is: and state: are not allowed.
 
 state: open (default), closed or all
 limit: 1 to 30 (default 10)
@@ -149,8 +155,9 @@ Returns: [IssueSearchResult](#issuesearchresult)
 ### get_old_issues
 
 ```text
-List the open issues created at least `days` days ago, oldest first. Use it for old,
-stale or forgotten issues.
+List the open issues that have been open for a long time: created at least `days` days
+ago, oldest first. Use it for old, stale or forgotten issues, or "open for more than a
+year" (a year is 365 days).
 
 days: 1 to 3650 (default 90)
 limit: 1 to 30 (default 10)
@@ -169,7 +176,7 @@ Returns: list of [OldIssueRow](#oldissuerow)
 
 ```text
 List the issues that have one label, for example "bug" or "good first issue". Use it for
-"issues labeled X".
+issues labeled, tagged or marked with a given label.
 
 state: open (default), closed or all
 limit: 1 to 30 (default 10)
@@ -189,7 +196,8 @@ Returns: list of [IssueRow](#issuerow)
 
 ```text
 List the issues assigned to one person (GitHub username), or "none" for issues nobody
-has. Use it for "issues assigned to X".
+has. Use it for "issues assigned to X", "what is X working on", "which issues is X
+responsible for" and for unassigned issues.
 
 state: open (default), closed or all
 limit: 1 to 30 (default 10)

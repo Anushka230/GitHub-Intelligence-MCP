@@ -894,6 +894,26 @@ Learned:
 
 Commands: `docker build`, `docker compose config`, `docker compose run --rm -T`
 
+## Session 47: the remaining wrong picks
+
+What I did:
+- The two weak questions from session 45 were not the real problem. New question sets showed `search_issues`, `list_issues` and `search_repositories` pulling questions that belong to other tools (stale issues, unassigned issues, labels, one named repository).
+- Round 2 of description wording (7 tools): fresh set 43/54 -> 51/54, reworded 42/48 -> 46/48.
+- Round 3 of wording (4 tools) was worse on a set written before it: 23/36 against 29/36 for round 2. I reverted it. Wording had stopped working, each fix moved the error somewhere else.
+- The lever that worked was the system prompt in `chat.py`. It said "to list issues call list_issues" and nothing else, which pulled everything there. Three routing lines for old, assigned and labeled issues: confirm set (written before the change) 28/42 -> 39/42, holdout 29/36 -> 35/36, unseen 89% -> 97%, fresh 94% -> 100%.
+- `scripts/eval_tool_selection.py` has six sets now. A set that was used to tune is not a fair test any more, so each round gets a new one written before the change.
+
+Still wrong: "who changed X recently" (can go to `search_issues`), "show the newest issues" (1 of 3 on one set). The original and reworded sets were not run again with the new prompt.
+
+One incident: the external hard disk disconnected for a moment during a run (Ollama said the model was not found, Python was not found). The repo and the model were fine after it came back, so I ran everything again.
+
+Learned:
+- Always keep the result of the version before a change, otherwise there is nothing to compare to (round 3 would have looked fine without the holdout run of round 2).
+- A small model obeys the system prompt more than the tool descriptions. Put routing rules for confusable tools there.
+- Six sets cost two hours of CPU time. Write the fair set first, run it once.
+
+Commands: `git checkout -- tools`, `--set holdout`
+
 ## Next
 
-Phase 4 is done. Open ideas: fix the two weak questions above (try a description for `get_repository_details` that says "popularity, stars, license of one named repository"), run the eval again with 5 runs to see the spread, then Docker and the next phase of the brief.
+Phase 4 and Docker are done. Open ideas: try the `ollama` and `chat` Docker services for real (needs disk space for the Ollama image), look at the two remaining weak questions (who changed X recently, show the newest issues), run the original and reworded sets again with the new prompt, then the next phase of the brief.

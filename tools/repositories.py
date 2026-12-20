@@ -14,8 +14,10 @@ from tools.errors import tool_errors
 
 @tool_errors
 async def get_repository_details(owner: str, repo: str) -> RepositoryDetails:
-    """Get the details of one repository: description, language, stars, forks, license, topics,
-    default branch and last push date. Use it for questions about a repository itself.
+    """Get the details of one named repository: description, language, stars, forks, license,
+    topics, default branch, owner and last push date. Use it for any question about that
+    repository itself, such as how popular it is, what license it uses or when it was last
+    updated.
 
     open_issues_and_prs mixes issues and pull requests. To count issues use
     get_issue_counts.
@@ -26,7 +28,8 @@ async def get_repository_details(owner: str, repo: str) -> RepositoryDetails:
 @tool_errors
 async def search_repositories(query: str, sort: str = "best_match", limit: int = 10) -> RepositorySearchResult:
     """Find repositories by words or topic, for example "mcp server language:python". Use it
-    when no owner is named. Returns total_count and the first `limit` repositories.
+    only to discover repositories when the user has not named one specific repository.
+    Returns total_count and the first `limit` repositories.
 
     limit: 1 to 30 (default 10)
     sort: best_match (default), stars, forks or updated
@@ -37,7 +40,8 @@ async def search_repositories(query: str, sort: str = "best_match", limit: int =
 @tool_errors
 async def get_repository_languages(owner: str, repo: str) -> RepositoryLanguages:
     """Get the programming languages a repository is written in, biggest first, with bytes of
-    code and percent. Use it for "what languages does this repo use?".
+    code and percent. Use it for "what languages does this repo use?" or "what is its tech
+    stack?".
     """
     return await github_client.get_repository_languages(owner, repo)
 

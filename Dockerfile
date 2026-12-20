@@ -20,6 +20,7 @@ RUN pip install -r requirements.txt
 # .dockerignore lets only the files below into the build context, so .env never gets in
 COPY server.py chat.py github_client.py models.py ./
 COPY tools ./tools
+COPY mcp_client ./mcp_client
 
 USER app
 

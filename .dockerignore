@@ -8,4 +8,5 @@
 !models.py
 !tools/
 !mcp_client/
+!orchestration/
 **/__pycache__

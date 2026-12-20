@@ -13,6 +13,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). The project has
 - `docs/architecture/overview.md`, `docs/api-documentation/README.md` and this changelog.
 
 ### Changed
+- The model loop moved from `chat.py` into the `orchestration` package so the API can share it. `run_turn()` returns the answer and the tool calls that ran. The "can't reach Ollama" message names the configured address instead of always `localhost:11434`.
 - `chat.py` uses `McpClient`. A wrong argument or unknown tool from the model goes back to it as the tool message, a lost server or a timeout prints the reason.
 - The Docker image includes `mcp_client/`. `requirements.txt` lists `anyio` and `jsonschema`, which are imported directly.
 - Tool descriptions of `search_issues`, `get_old_issues`, `get_issues_by_label`, `get_issues_by_assignee`, `get_repository_details`, `get_repository_languages` and `search_repositories` reworded after measuring which tool the local model picks.

@@ -21,6 +21,7 @@ RUN pip install -r requirements.txt
 COPY server.py chat.py github_client.py models.py ./
 COPY tools ./tools
 COPY mcp_client ./mcp_client
+COPY orchestration ./orchestration
 
 USER app
 

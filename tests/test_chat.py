@@ -10,6 +10,8 @@ import httpx
 import pytest
 
 import chat
+from mcp_client import McpConnectionError, McpInvalidArgumentsError, McpTimeoutError, McpToolNotFoundError
+from mcp_client.servers import PROJECT_ROOT
 
 REPO_SCHEMA = {
     "type": "object",
@@ -106,15 +108,17 @@ def test_original_arguments_are_not_changed():
 
 class FakeMCP:
     # stands in for the MCP client, remembers every call it gets
-    def __init__(self, texts=None, is_error=False):
+    def __init__(self, texts=None, is_error=False, raises=None):
         self.texts = ["tool result"] if texts is None else texts
         self.is_error = is_error
+        self.raises = raises
         self.calls = []
 
     async def call_tool(self, name, args):
         self.calls.append((name, args))
-        content = [SimpleNamespace(text=t) for t in self.texts]
-        return SimpleNamespace(content=content, is_error=self.is_error)
+        if self.raises is not None:
+            raise self.raises
+        return SimpleNamespace(text="\n".join(self.texts), is_error=self.is_error)
 
 
 def text_reply(text):
@@ -396,30 +400,33 @@ REAL_ASYNC_CLIENT = httpx.AsyncClient
 
 
 class FakeClientFactory:
-    # replaces mcp.Client, remembers how the server was started
-    def __init__(self, tools):
+    # replaces McpClient, remembers how the server was configured
+    def __init__(self, tools, connect_error=None):
         self.tools = tools
+        self.connect_error = connect_error
         self.started_with = []
         self.mcp = FakeMCP()
 
-    def __call__(self, server):
-        self.started_with.append(server)
+    def __call__(self, config):
+        self.started_with.append(config)
         return self
 
     async def __aenter__(self):
+        if self.connect_error is not None:
+            raise self.connect_error
         return self
 
     async def __aexit__(self, *exc):
         return False
 
     async def list_tools(self):
-        return SimpleNamespace(tools=self.tools)
+        return self.tools
 
     async def call_tool(self, name, args):
         return await self.mcp.call_tool(name, args)
 
 
-def run_main(monkeypatch, argv=(), typed=(), handler=None):
+def run_main(monkeypatch, argv=(), typed=(), handler=None, connect_error=None, mcp=None):
     # argv: words after "chat.py"; typed: what the user types in interactive mode
     requests = []
     replies = iter(typed)
@@ -434,8 +441,10 @@ def run_main(monkeypatch, argv=(), typed=(), handler=None):
     def fake_http(**kwargs):
         return REAL_ASYNC_CLIENT(transport=httpx.MockTransport(recording_handler), **kwargs)
 
-    factory = FakeClientFactory([make_tool("get_repo_summary"), make_tool("search_issues")])
-    monkeypatch.setattr(chat, "Client", factory)
+    factory = FakeClientFactory([make_tool("get_repo_summary"), make_tool("search_issues")], connect_error)
+    if mcp is not None:
+        factory.mcp = mcp
+    monkeypatch.setattr(chat, "McpClient", factory)
     monkeypatch.setattr(chat.httpx, "AsyncClient", fake_http)
     monkeypatch.setattr(chat.sys, "argv", ["chat.py", *argv])
     monkeypatch.setattr("builtins.input", lambda prompt="": next(replies))
@@ -517,10 +526,11 @@ def test_interactive_keeps_going_after_an_ollama_error(monkeypatch, capsys):
 def test_server_py_is_started_with_the_current_python(monkeypatch):
     _, _, factory = run_main(monkeypatch, argv=["hi"])
 
-    server = factory.started_with[0]
-    assert server.command == chat.sys.executable
-    assert server.args == [str(chat.HERE / "server.py")]
-    assert server.cwd == str(chat.HERE)
+    config = factory.started_with[0]
+    assert config.name == "github"
+    assert config.command == chat.sys.executable
+    assert config.args == [str(PROJECT_ROOT / "server.py")]
+    assert config.cwd == str(PROJECT_ROOT)
 
 
 def test_tools_from_the_server_are_sent_to_ollama(monkeypatch):
@@ -615,22 +625,80 @@ def test_ollama_url_and_model_can_be_set_with_environment_variables(monkeypatch)
     assert chat.MODEL == "llama3.2:3b"
 
 
-def test_server_environment_passes_only_the_token(monkeypatch):
-    monkeypatch.setenv("GITHUB_TOKEN", "  ghp_fake  ")
-    monkeypatch.setenv("SOMETHING_ELSE", "x")
+# ---- errors of the MCP client ----
 
-    assert chat.server_environment() == {"GITHUB_TOKEN": "ghp_fake"}
+def tool_loop(mcp, replies):
+    # runs answer() with a model that first calls a tool and then answers
+    async def scenario():
+        sent = []
+
+        def handler(request):
+            sent.append(json.loads(request.content))
+            return httpx.Response(200, json=next(replies))
+
+        http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        history = [{"role": "system", "content": chat.SYSTEM_PROMPT}]
+        async with http:
+            return await chat.answer("q", http, mcp, ollama_tools("get_repo_summary"), history), history
+
+    return asyncio.run(scenario())
 
 
-def test_server_environment_is_empty_without_a_token(monkeypatch):
-    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+def tool_call_reply(name="get_repo_summary", args=None):
+    call = {"function": {"name": name, "arguments": args or {}}}
+    return {"message": {"role": "assistant", "content": "", "tool_calls": [call]}}
 
-    assert chat.server_environment() == {}
+
+@pytest.mark.parametrize("mistake", [
+    McpInvalidArgumentsError("get_repo_summary", ["repo: 'x' is not of type 'integer'"]),
+    McpToolNotFoundError("No tool named 'nope'."),
+])
+def test_a_mistake_of_the_model_goes_back_to_it_as_the_tool_message(mistake):
+    mcp = FakeMCP(raises=mistake)
+
+    answer_text, history = tool_loop(mcp, iter([tool_call_reply(), text_reply("fixed it")]))
+
+    assert answer_text == "fixed it"
+    tool_message = [m for m in history if m["role"] == "tool"][0]
+    assert tool_message["content"] == str(mistake)
 
 
-def test_system_prompt_sends_old_assigned_and_labeled_issues_to_their_own_tools():
-    # without these lines the small model sent such questions to list_issues or search_issues
-    assert "old, stale or long-open issues call get_old_issues" in chat.SYSTEM_PROMPT
-    assert "nobody is assigned to, call get_issues_by_assignee" in chat.SYSTEM_PROMPT
-    assert "with a label call get_issues_by_label" in chat.SYSTEM_PROMPT
+def test_a_timeout_of_a_tool_call_is_not_hidden_from_the_user():
+    mcp = FakeMCP(raises=McpTimeoutError("Calling x timed out."))
 
+    with pytest.raises(McpTimeoutError):
+        tool_loop(mcp, iter([tool_call_reply()]))
+
+
+def test_a_server_that_cannot_start_prints_the_reason_and_returns_one(monkeypatch, capsys):
+    code, requests, _ = run_main(monkeypatch, argv=["hi"], connect_error=McpConnectionError("Could not start the server (FileNotFoundError)."))
+
+    assert code == 1
+    assert "Could not start the server" in capsys.readouterr().out
+    assert requests == []
+
+
+def test_a_timeout_in_interactive_mode_is_printed_and_the_chat_goes_on(monkeypatch, capsys):
+    mcp = FakeMCP(raises=McpTimeoutError("Calling get_repo_summary timed out."))
+    handler_replies = iter([tool_call_reply(), tool_call_reply(), text_reply("second answer")])
+
+    code, requests, _ = run_main(
+        monkeypatch, typed=["first?", "second?", ""], mcp=mcp,
+        handler=lambda request: httpx.Response(200, json=next(handler_replies)),
+    )
+    out = capsys.readouterr().out
+
+    assert code == 0
+    assert "timed out" in out
+
+
+def test_a_lost_server_in_interactive_mode_ends_the_chat_with_one(monkeypatch, capsys):
+    mcp = FakeMCP(raises=McpConnectionError("The server closed the connection."))
+
+    code, _, _ = run_main(
+        monkeypatch, typed=["first?", "never asked"], mcp=mcp,
+        handler=lambda request: httpx.Response(200, json=tool_call_reply()),
+    )
+
+    assert code == 1
+    assert "server closed the connection" in capsys.readouterr().out

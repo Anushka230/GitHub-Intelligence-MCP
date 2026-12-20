@@ -7,4 +7,5 @@
 !github_client.py
 !models.py
 !tools/
+!mcp_client/
 **/__pycache__

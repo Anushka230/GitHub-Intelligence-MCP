@@ -5,6 +5,8 @@
 ```
 question -> chat.py -> local model (Ollama)
                |
+           mcp_client/          reusable MCP client: lifecycle, discovery, validation
+               |
                | MCP over stdio
                v
            server.py            starts the server, registers the tools
@@ -22,7 +24,8 @@ question -> chat.py -> local model (Ollama)
 
 | Layer | File | Responsibility |
 |---|---|---|
-| Orchestration | `chat.py` | MCP client that connects the Ollama model to the tools. It never sees the token. |
+| Orchestration | `chat.py` | Connects the Ollama model to the tools through `mcp_client`. It never sends the token to the model. |
+| MCP client | `mcp_client/` | Reusable client for any MCP server: connect, discover tools, validate arguments, call with timeouts, typed results and errors. [Details](mcp-client.md). |
 | MCP entry point | `server.py` | Creates the server, registers the tools, adds `hello`. |
 | MCP tools | `tools/repositories.py`, `issues.py`, `pull_requests.py`, `code.py` | Name, arguments and description of each tool. No HTTP and no business rules. |
 | Error translation | `tools/errors.py` | `tool_errors` turns `GitHubError` into `ToolError`, the only error type whose message reaches the model. |

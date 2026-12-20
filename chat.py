@@ -1,10 +1,17 @@
 import asyncio
 import os
 import sys
-from pathlib import Path
 
 import httpx
-from mcp import Client, StdioServerParameters
+
+from mcp_client import (
+    McpClient,
+    McpClientError,
+    McpConnectionError,
+    McpInvalidArgumentsError,
+    McpToolNotFoundError,
+    github_server_config,
+)
 
 # both can be changed with environment variables, Docker Compose sets them to reach the ollama service
 OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434/api/chat")
@@ -13,7 +20,6 @@ MAX_ROUNDS = 5  # stop if the model keeps calling tools forever
 # an empty list comes back as no text at all, and the small model then tends to invent items
 EMPTY_RESULT_TEXT = "No results. The tool worked and the list is empty. Tell the user nothing was found, do not make up items."
 
-HERE = Path(__file__).parent
 SYSTEM_PROMPT = (
     "You answer questions about GitHub repositories. "
     "Use the tools to get real data, never guess numbers. "
@@ -29,13 +35,6 @@ SYSTEM_PROMPT = (
 
 class OllamaError(Exception):
     pass
-
-
-def server_environment() -> dict[str, str]:
-    # the MCP client gives the server process only a few safe variables, so the token has to be
-    # passed on on purpose. It goes to the server process only, never into a message for the model.
-    token = os.environ.get("GITHUB_TOKEN", "").strip()
-    return {"GITHUB_TOKEN": token} if token else {}
 
 
 def to_ollama_tools(mcp_tools):
@@ -110,8 +109,11 @@ async def answer(question, http, client, tools, history):
             name = call["function"]["name"]
             args = clean_args(call["function"]["arguments"], schemas.get(name, {}))
             print(f"  [tool] {name}({args})")
-            result = await client.call_tool(name, args)
-            text = "\n".join(block.text for block in result.content) or EMPTY_RESULT_TEXT
+            try:
+                text = (await client.call_tool(name, args)).text or EMPTY_RESULT_TEXT
+            except (McpInvalidArgumentsError, McpToolNotFoundError) as mistake:
+                # the model made the mistake, so it gets the message and can try again
+                text = str(mistake)
             history.append({"role": "tool", "tool_name": name, "content": text})
 
     return "I called too many tools without getting an answer."
@@ -126,37 +128,44 @@ def use_utf8_output() -> None:
 
 
 async def main():
-    server = StdioServerParameters(
-        command=sys.executable,
-        args=[str(HERE / "server.py")],
-        cwd=str(HERE),
-        env=server_environment(),
-    )
+    try:
+        async with McpClient(github_server_config()) as client, httpx.AsyncClient(timeout=300) as http:
+            return await chat_loop(client, http)
+    except McpClientError as problem:
+        # could not start the server, or lost it: nothing more can be answered
+        print(problem)
+        return 1
 
-    async with Client(server) as client, httpx.AsyncClient(timeout=300) as http:
-        tools = to_ollama_tools((await client.list_tools()).tools)
-        history = [{"role": "system", "content": SYSTEM_PROMPT}]
 
-        # python chat.py "question here" -> one answer and exit
-        if len(sys.argv) > 1:
-            try:
-                print(await answer(" ".join(sys.argv[1:]), http, client, tools, history))
-            except OllamaError as problem:
-                print(problem)
-                return 1
-            return 0
+async def chat_loop(client, http):
+    tools = to_ollama_tools(await client.list_tools())
+    history = [{"role": "system", "content": SYSTEM_PROMPT}]
 
-        print(f"Loaded tools: {', '.join(t['function']['name'] for t in tools)}")
-        print("Ask about a GitHub repo. Empty line to quit.")
-        while True:
-            question = input("\nyou> ").strip()
-            if not question:
-                break
-            try:
-                print(await answer(question, http, client, tools, history))
-            except OllamaError as problem:
-                print(problem)
+    # python chat.py "question here" -> one answer and exit
+    if len(sys.argv) > 1:
+        try:
+            print(await answer(" ".join(sys.argv[1:]), http, client, tools, history))
+        except OllamaError as problem:
+            print(problem)
+            return 1
         return 0
+
+    print(f"Loaded tools: {', '.join(t['function']['name'] for t in tools)}")
+    print("Ask about a GitHub repo. Empty line to quit.")
+    while True:
+        question = input("\nyou> ").strip()
+        if not question:
+            break
+        try:
+            print(await answer(question, http, client, tools, history))
+        except OllamaError as problem:
+            print(problem)
+        except McpConnectionError as problem:
+            print(problem)
+            return 1
+        except McpClientError as problem:  # a timeout or a protocol error, the server may still work
+            print(problem)
+    return 0
 
 
 if __name__ == "__main__":

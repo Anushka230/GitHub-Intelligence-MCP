@@ -3,7 +3,7 @@
 ## Layers
 
 ```
-question -> chat.py -> local model (Ollama)
+question -> chat.py -> orchestration/ -> local model (Ollama)
                |
            mcp_client/          reusable MCP client: lifecycle, discovery, validation
                |
@@ -24,7 +24,8 @@ question -> chat.py -> local model (Ollama)
 
 | Layer | File | Responsibility |
 |---|---|---|
-| Orchestration | `chat.py` | Connects the Ollama model to the tools through `mcp_client`. It never sends the token to the model. |
+| Orchestration | `orchestration/` | The model loop: system prompt, tool formatting, argument clean-up, the Ollama call, the tool loop. `run_turn()` returns the answer and the tools that ran. It never sends the token to the model. |
+| Command line chat | `chat.py` | Interactive or one-shot chat on top of `orchestration` and `mcp_client`. |
 | MCP client | `mcp_client/` | Reusable client for any MCP server: connect, discover tools, validate arguments, call with timeouts, typed results and errors. [Details](mcp-client.md). |
 | MCP entry point | `server.py` | Creates the server, registers the tools, adds `hello`. |
 | MCP tools | `tools/repositories.py`, `issues.py`, `pull_requests.py`, `code.py` | Name, arguments and description of each tool. No HTTP and no business rules. |

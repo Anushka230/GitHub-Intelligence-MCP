@@ -186,7 +186,8 @@ A tool that fails ("repository not found") comes back as a result with `is_error
 | `github_client.py` | calls the GitHub API, handles errors, pagination and input checks |
 | `models.py` | the Pydantic model of every tool result, the client checks its answers against them and the server publishes them as the output schema of each tool |
 | `mcp_client/` | the reusable MCP client: connection, tool discovery, argument checks, timeouts, typed results and errors |
-| `chat.py` | connects the Ollama model to the tools, through `mcp_client` |
+| `orchestration/` | the model loop: system prompt, tool formatting, argument clean-up, the Ollama call and the tool loop. Used by `chat.py`, and later by the API |
+| `chat.py` | the command line chat, built on `orchestration` and `mcp_client` |
 | `docs/api-documentation/tools.md` | every tool with arguments and result fields, made by `scripts/generate_tool_docs.py` (a test fails if it is out of date) |
 | `scripts/eval_tool_selection.py` | asks the local model 16 questions and counts which tool it picks first (needs Ollama, `--paraphrased` uses other wording) |
 | `Dockerfile`, `docker-compose.yml`, `.dockerignore` | one image for the server and the chat client, and a Compose file with the server, Ollama and chat services |

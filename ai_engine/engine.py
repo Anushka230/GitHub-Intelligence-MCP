@@ -30,6 +30,13 @@ class ToolCaller(Protocol):
     async def call_tool(self, name: str, arguments: dict[str, Any] | None = None) -> Any: ...
 
 
+def _has_content(text: str, data: Any) -> bool:
+    """False for an empty result. Depending on the SDK version an empty list arrives as no text or as "[]"."""
+    if isinstance(data, (list, dict)) and not data:
+        return False
+    return text.strip() not in ("", "[]", "{}")
+
+
 class AiEngine:
     """Answers questions with the tools of one MCP client. Questions are answered one at a time and
     share a conversation history, so a follow-up like "and the closed ones?" has its context."""
@@ -178,7 +185,7 @@ class AiEngine:
         logger.info("tool %s: tool=%s status=%s duration_ms=%.0f", "executed" if status in ("ok", "tool_error") else "rejected", call.name, status, duration)
 
         # the tool message answers the model's call; text for the model is cut, the execution keeps all of it
-        tool_message = {"role": "tool", "tool_name": call.name, "content": shorten(text or EMPTY_RESULT_TEXT, self._config.max_tool_chars)}
+        tool_message = {"role": "tool", "tool_name": call.name, "content": shorten(text if _has_content(text, data) else EMPTY_RESULT_TEXT, self._config.max_tool_chars)}
         self._history.append(tool_message)
         if self._on_tool_execution is not None:
             self._on_tool_execution(execution)

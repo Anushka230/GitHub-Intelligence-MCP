@@ -313,6 +313,19 @@ def test_empty_tool_result_is_sent_as_an_explicit_message():
     assert results[0].answer == "nothing found" and results[0].tool_executions[0].status == "ok"
 
 
+@pytest.mark.parametrize("texts, data", [(["[]"], None), (["{}"], None), (["  "], None), (["[]"], []), (["something"], [])])
+def test_an_empty_list_in_any_form_gets_the_explicit_empty_message(texts, data):
+    _, ollama, _, _ = run_engine([tool_reply(("get_repo_summary", OWNER_REPO)), text_reply("none")], mcp=FakeMCP(texts=texts, data=data))
+
+    assert ollama.chats[1]["messages"][-1]["content"] == EMPTY_RESULT_TEXT
+
+
+def test_a_result_that_only_contains_brackets_inside_text_is_not_empty():
+    _, ollama, _, _ = run_engine([tool_reply(("get_repo_summary", OWNER_REPO)), text_reply("ok")], mcp=FakeMCP(texts=["[1]"]))
+
+    assert ollama.chats[1]["messages"][-1]["content"] == "[1]"
+
+
 def test_a_github_failure_reaches_the_model_and_is_marked_as_a_tool_error():
     mcp = FakeMCP(texts=["GitHub could not find octo/demo."], is_error=True)
 

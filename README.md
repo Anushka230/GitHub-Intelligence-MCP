@@ -177,6 +177,28 @@ asyncio.run(main())
 
 A tool that fails ("repository not found") comes back as a result with `is_error`, a crashed server or a timeout raises an exception. Reference: [docs/api-documentation/mcp-client.md](docs/api-documentation/mcp-client.md), flow diagrams: [docs/architecture/mcp-client.md](docs/architecture/mcp-client.md).
 
+## Using the AI engine
+
+`ai_engine/` is the layer between the local model and the MCP client. `chat.py` is a thin command line on top of it, and a backend can use it the same way. It checks that the model supports tool calling, gives the model the tools the server offers, runs the tool calls through `mcp_client`, feeds the results back and returns the answer with a record of every tool that ran:
+
+```python
+import asyncio
+from ai_engine import AiConfig, AiEngine, OllamaService
+from mcp_client import McpClient, github_server_config
+
+async def main():
+    config = AiConfig.from_env()
+    async with McpClient(github_server_config()) as client, OllamaService(config) as llm:
+        result = await AiEngine(client, llm, config).ask("Show me the 5 oldest open issues in modelcontextprotocol/python-sdk")
+        print(result.answer, result.tools_used, result.tool_executions[0].status)
+
+asyncio.run(main())
+```
+
+`chat.py` prints `[tool] name(arguments)` for every tool it runs and a `[done]` line with the model, rounds, time and tokens. Everything is read-only: tools with a write verb in the name are never offered to the model, and the server still checks every argument. The loop is bounded (5 model requests and 10 tool calls per question, repeated identical calls are not run again).
+
+Settings are environment variables or lines in `.env`, all optional: `OLLAMA_URL`, `OLLAMA_MODEL`, `OLLAMA_TIMEOUT`, `OLLAMA_RETRIES`, `OLLAMA_TEMPERATURE`, `OLLAMA_NUM_CTX`, `OLLAMA_KEEP_ALIVE`, `AI_MAX_ROUNDS`, `AI_MAX_TOOL_CALLS`, `AI_MAX_HISTORY`, `AI_MAX_TOOL_CHARS` and `AI_LOG_LEVEL=INFO` (see `.env.example`). The model must support tools, `llama3.2:3b` does (Ollama reports the `tools` capability for it). Reference: [docs/api-documentation/ai-engine.md](docs/api-documentation/ai-engine.md), flow diagrams: [docs/architecture/ai-engine.md](docs/architecture/ai-engine.md).
+
 ## What's in the repo
 
 | Path | Purpose |
@@ -186,7 +208,8 @@ A tool that fails ("repository not found") comes back as a result with `is_error
 | `github_client.py` | calls the GitHub API, handles errors, pagination and input checks |
 | `models.py` | the Pydantic model of every tool result, the client checks its answers against them and the server publishes them as the output schema of each tool |
 | `mcp_client/` | the reusable MCP client: connection, tool discovery, argument checks, timeouts, typed results and errors |
-| `chat.py` | connects the Ollama model to the tools, through `mcp_client` |
+| `ai_engine/` | the local AI engine: Ollama connection, tool definitions for the model, the bounded tool loop, typed answers with the executed tools |
+| `chat.py` | command line chat on top of `ai_engine` |
 | `docs/api-documentation/tools.md` | every tool with arguments and result fields, made by `scripts/generate_tool_docs.py` (a test fails if it is out of date) |
 | `scripts/eval_tool_selection.py` | asks the local model 16 questions and counts which tool it picks first (needs Ollama, `--paraphrased` uses other wording) |
 | `Dockerfile`, `docker-compose.yml`, `.dockerignore` | one image for the server and the chat client, and a Compose file with the server, Ollama and chat services |
@@ -199,7 +222,7 @@ A tool that fails ("repository not found") comes back as a result with `is_error
 
 ## Limits
 
-- `llama3.2:3b` is small. With the current tool descriptions and system prompt it picked the right tool first in 93% to 100% of tries on four sets of questions I had not tuned on (before the descriptions were rewritten it was 45% on my first set of 16). The sets are in `scripts/eval_tool_selection.py`. It still misses sometimes, for example "who changed this repo recently?" can go to `search_issues`, and "show the newest issues" sometimes goes to `search_issues` too. It usually picks the right tool, but it sometimes adds made-up arguments (`chat.py` filters those out), forgets optional ones, and its wording can be off, so check numbers that matter. `chat.py` has a line in its prompt that sends plain "latest issues" questions to `list_issues` and searches with words to `search_issues` with `sort=newest`. Without it the model called `search_issues` with an empty text, got an error and then invented an answer.
+- `llama3.2:3b` is small. With the current tool descriptions and system prompt it picked the right tool first in 93% to 100% of tries on four sets of questions I had not tuned on (before the descriptions were rewritten it was 45% on my first set of 16). The sets are in `scripts/eval_tool_selection.py`. It still misses sometimes, for example "who changed this repo recently?" can go to `search_issues`, and "show the newest issues" sometimes goes to `search_issues` too. It usually picks the right tool, but it sometimes adds made-up arguments (`chat.py` filters those out), forgets optional ones, and its wording can be off, so check numbers that matter. The system prompt (`ai_engine/prompts.py`) has a line that sends plain "latest issues" questions to `list_issues` and searches with words to `search_issues` with `sort=newest`. Without it the model called `search_issues` with an empty text, got an error and then invented an answer.
 - Sometimes the model writes a tool call as plain text instead of making it, often with a tool name it invented (for example `list_pull_requests`). It happened in about half of my runs of "List the open pull requests in ...", and much less with other wording like "Are there any open pull requests in ...?". Asking again or rewording works. An extra sentence in the prompt did not help.
 - Issue and branch lookups read at most 5 pages of 100 items. If nothing matches in that range, the result is empty, even if a match exists further on.
 - GitHub's search is limited to 30 requests a minute with a token and 10 without. `search_issues` uses one search per call and `get_issue_counts` uses two. Code search has its own, lower limit (about 10 a minute), only looks at the default branch and works only with a token.
@@ -211,10 +234,11 @@ A tool that fails ("repository not found") comes back as a result with `is_error
 
 | Message | What it means and what to do |
 |---|---|
-| `Can't reach Ollama at localhost:11434. Is it running?` | Ollama is not started. Open the Ollama app, or run `ollama serve` in another terminal. `ollama list` shows whether it answers. |
+| `Can't reach Ollama at http://localhost:11434. Is it running?` | Ollama is not started. Open the Ollama app, or run `ollama serve` in another terminal. `ollama list` shows whether it answers. |
 | `Ollama returned an error: model '...' not found` | The model is not installed. Run `ollama pull llama3.2:3b` (the message prints the exact command). |
 | `Ollama returned an error: ...` with other text | Ollama's own message is shown as it was sent, for example a model that does not support tools. Try the default model. |
-| `Ollama took too long to answer` | On a CPU the model can take a minute to load into RAM on the first question. Ask again, and close other heavy programs if it keeps happening. |
+| `Ollama took longer than 300 s to answer` | On a CPU the model can take a few minutes to load into RAM on the first question (about 3 minutes on my laptop). Ask again, raise `OLLAMA_TIMEOUT`, and close other heavy programs if it keeps happening. |
+| `The model ... cannot call tools` | The model in `OLLAMA_MODEL` has no tool support. Use `llama3.2:3b` or another model that lists `tools` in `ollama show`. |
 | `GitHub rejected the token (401)` | The token in `.env` is wrong, expired or was revoked. Create a new one and replace the line in `.env`. |
 | `list_my_repos needs a GITHUB_TOKEN in the .env file.` | That tool only works with a token, see "GitHub token" above. |
 | `GitHub rate limit reached` | 60 requests an hour without a token, 5000 with one. The message says when it resets, or how many seconds to wait. Add a token if you have none. |

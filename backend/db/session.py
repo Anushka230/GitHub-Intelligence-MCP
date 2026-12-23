@@ -2,7 +2,9 @@
 
 from pathlib import Path
 
-from sqlalchemy import event
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import event, inspect
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 
@@ -30,8 +32,18 @@ class Database:
         self.sessions = async_sessionmaker(self.engine, expire_on_commit=False)
 
     async def create_tables(self) -> None:
+        """Plain create_all, no migration history. Kept for tests of the models, the backend uses migrate()."""
         async with self.engine.begin() as connection:
             await connection.run_sync(Base.metadata.create_all)
+
+    async def migrate(self) -> None:
+        """Bring the schema to the newest version with Alembic.
+
+        A database made by an older backend (create_all, so tables but no version table) matches the first
+        migration exactly, it is stamped with it first and then upgraded like any other.
+        """
+        async with self.engine.begin() as connection:
+            await connection.run_sync(_migrate)
 
     def session(self) -> AsyncSession:
         return self.sessions()
@@ -44,3 +56,21 @@ class Database:
 
     async def dispose(self) -> None:
         await self.engine.dispose()
+
+
+def alembic_config() -> Config:
+    config = Config()  # no alembic.ini needed, so this also works in the Docker image
+    config.set_main_option("script_location", str(Path(__file__).resolve().parent.parent / "migrations"))
+    return config
+
+
+def _migrate(connection) -> None:
+    config = alembic_config()
+    config.attributes["connection"] = connection
+    tables = set(inspect(connection).get_table_names())
+    if "conversations" in tables and "alembic_version" not in tables:
+        command.stamp(config, FIRST_REVISION)
+    command.upgrade(config, "head")
+
+
+FIRST_REVISION = "0001"

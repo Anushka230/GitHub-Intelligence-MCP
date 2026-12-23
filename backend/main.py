@@ -19,6 +19,7 @@ from backend import __version__
 from backend.api.router import api_router
 from backend.config import Settings
 from backend.db.session import Database
+from backend.ratelimit import SlidingWindowLimiter
 from backend.errors import ApiError, translate
 from backend.logging_config import request_id_var, setup_logging
 from backend.schemas.common import ApiErrorResponse, ErrorBody, Meta
@@ -51,7 +52,47 @@ def error_response(request: Request, error: ApiError) -> JSONResponse:
         error=ErrorBody(code=error.code, message=error.message, details=error.details),
         meta=Meta(request_id=getattr(request.state, "request_id", request_id_var.get())),
     )
-    return JSONResponse(status_code=error.status_code, content=body.model_dump(mode="json"))
+    return JSONResponse(status_code=error.status_code, content=body.model_dump(mode="json"), headers=error.headers)
+
+
+class TimeoutMiddleware:
+    """Stops a request that takes longer than REQUEST_TIMEOUT and answers 504.
+
+    A plain ASGI middleware, not @app.middleware("http"): cancelling the latter does not reach the
+    route handler promptly, here the cancellation goes straight into it. A chat question has its own,
+    longer limit (CHAT_TIMEOUT), the margin lets the chat's own, more specific 504 answer first.
+    """
+
+    def __init__(self, app, settings: Settings) -> None:
+        self.app = app
+        self.settings = settings
+
+    def limit(self, scope) -> float:
+        if scope["method"] == "POST" and scope["path"].rstrip("/").endswith("/chat"):
+            return self.settings.chat_timeout + 20
+        return self.settings.request_timeout
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        started = False
+
+        async def tracking_send(message) -> None:
+            nonlocal started
+            if message["type"] == "http.response.start":
+                started = True
+            await send(message)
+
+        try:
+            await asyncio.wait_for(self.app(scope, receive, tracking_send), timeout=self.limit(scope))
+        except (TimeoutError, asyncio.TimeoutError):
+            logger.warning("request timed out", extra={"method": scope["method"], "path": scope["path"]})
+            if started:  # the answer is already on its way, it can't be replaced
+                return
+            request = Request(scope, receive)
+            response = error_response(request, ApiError(504, "request_timeout", "The request took too long and was stopped."))
+            await response(scope, receive, send)
 
 
 def _validation_details(exc: RequestValidationError) -> list[dict[str, str]]:
@@ -102,7 +143,7 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         database = Database(settings.database_url)
-        await database.create_tables()
+        await database.migrate()
         factory = mcp_factory or (
             lambda: McpClient(github_server_config(connect_timeout=settings.mcp_connect_timeout, call_timeout=settings.mcp_call_timeout))
         )
@@ -113,6 +154,11 @@ def create_app(
             chat_timeout=settings.chat_timeout, max_concurrent=settings.max_concurrent_chats, health_timeout=settings.health_timeout,
         )
         app.state.settings = settings
+        app.state.auth_failures = SlidingWindowLimiter(settings.auth_fail_limit_per_minute)
+        app.state.limiters = {
+            "general": SlidingWindowLimiter(settings.rate_limit_per_minute),
+            "chat": SlidingWindowLimiter(settings.chat_rate_limit_per_minute),
+        }
         app.state.database = database
         app.state.mcp = mcp
         app.state.ai = ai
@@ -120,6 +166,8 @@ def create_app(
         app.state.chat = ChatService(database, ai, max_message_chars=settings.max_message_chars, context_messages=settings.context_messages)
         app.state.started = time.monotonic()
         await mcp.start()
+        if settings.api_key is None:
+            logger.warning("API_KEY is not set: the API is open to everyone who can reach it")
         logger.info("backend started: version=%s model=%s", __version__, ai_config.model)
         try:
             yield
@@ -141,6 +189,7 @@ def create_app(
         openapi_url="/openapi.json" if settings.docs_enabled else None,
     )
     register_handlers(app)
+    app.add_middleware(TimeoutMiddleware, settings=settings)  # inside request_context, so the 504 gets the request id
 
     @app.middleware("http")
     async def request_context(request: Request, call_next):
@@ -171,8 +220,8 @@ def create_app(
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(settings.cors_origins),
-        allow_methods=["GET", "POST", "OPTIONS"],
-        allow_headers=["Content-Type", "X-Request-ID"],
+        allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Content-Type", "X-Request-ID", "Authorization"],
         expose_headers=["X-Request-ID"],
         allow_credentials=False,
         max_age=600,

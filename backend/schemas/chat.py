@@ -23,6 +23,23 @@ class ChatRequest(BaseModel):
         return value
 
 
+class RenameRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=120, description="The new title, 1 to 120 characters")
+
+    @field_validator("title")
+    @classmethod
+    def _not_blank(cls, value: str) -> str:
+        value = " ".join(value.split())
+        if not value:
+            raise ValueError("The title can't be empty.")
+        return value
+
+
+class DeletedData(BaseModel):
+    deleted: bool = True
+    id: UUID
+
+
 class ToolExecutionOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

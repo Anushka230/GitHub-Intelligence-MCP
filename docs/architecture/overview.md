@@ -3,7 +3,7 @@
 ## Layers
 
 ```
-frontend -> backend/ (FastAPI, SQLite) -> ai_engine/ ...
+frontend/ (React) -> backend/ (FastAPI, SQLite) -> ai_engine/ ...
 
 question -> chat.py -> ai_engine/ -> local model (Ollama)
                            |
@@ -27,6 +27,7 @@ question -> chat.py -> ai_engine/ -> local model (Ollama)
 | Layer | File | Responsibility |
 |---|---|---|
 | Orchestration | `ai_engine/` | Local model tool-calling loop: Ollama connection, tool definitions, bounded loop, typed answers. Read-only. It never sends the token to the model. [Details](ai-engine.md). |
+| Frontend | `frontend/` | React single-page app: chat, repositories, tools, status. Talks only to the backend API. [Details](frontend.md). |
 | API | `backend/` | FastAPI routes, services and SQLite storage for the frontend. [Details](backend.md). |
 | Command line | `chat.py` | Reads questions, prints answers and the tools that ran, through `ai_engine`. |
 | MCP client | `mcp_client/` | Reusable client for any MCP server: connect, discover tools, validate arguments, call with timeouts, typed results and errors. [Details](mcp-client.md). |

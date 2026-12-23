@@ -5,6 +5,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). The project has
 ## [Unreleased]
 
 ### Added
+- `frontend/`: React 18 + TypeScript + Vite app with a chat (conversation list, Markdown answers, tool cards, stop button), a repository browser, an MCP tool runner and a status bar. Typed API client with one error type, request cancellation and timeouts. 72 Vitest tests, a `frontend` job in CI (typecheck, tests, build). Documented in `frontend/README.md` and `docs/architecture/frontend.md`.
 - `backend` package: FastAPI application with versioned endpoints under `/api/v1` for chat (stored conversations), repositories, issues, pull requests, commits, MCP tools and health checks. Layers: routes, Pydantic schemas, services (chat, GitHub, AI, MCP), SQLAlchemy models and repository on SQLite, settings, structured JSON logging with request ids, one error envelope, CORS for the frontend. Documented in `docs/api-documentation/backend-api.md` and `docs/architecture/backend.md`, Swagger UI at `/docs`.
 - `AiEngine.restore_history()` to continue a stored conversation.
 - `fastapi`, `uvicorn`, `sqlalchemy` and `aiosqlite` in `requirements.txt`.

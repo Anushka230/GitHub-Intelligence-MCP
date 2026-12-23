@@ -22,6 +22,7 @@ COPY server.py chat.py github_client.py models.py ./
 COPY tools ./tools
 COPY mcp_client ./mcp_client
 COPY ai_engine ./ai_engine
+COPY backend ./backend
 
 USER app
 

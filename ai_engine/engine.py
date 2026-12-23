@@ -75,6 +75,20 @@ class AiEngine:
         """Forget the conversation."""
         self._history = [{"role": "system", "content": self._system_prompt}]
 
+    def restore_history(self, messages: Iterable[dict[str, str]]) -> None:
+        """Start from an earlier conversation, for example one loaded from a database.
+
+        Only plain user and assistant messages are taken (the tool messages of old questions are not
+        needed to follow up), and the result is trimmed like a live conversation.
+        """
+        restored = [
+            {"role": m["role"], "content": m["content"]}
+            for m in messages
+            if m.get("role") in ("user", "assistant") and isinstance(m.get("content"), str)
+        ]
+        self._history = [self._history[0], *restored]
+        self._trim_history()
+
     async def start(self, *, check_model: bool = True) -> list[str]:
         """Discover the tools and check the model. Called by the first ask() when not done before."""
         if check_model:

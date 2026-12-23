@@ -712,3 +712,33 @@ def test_questions_are_answered_one_at_a_time():
     asyncio.run(go())
 
     assert order == [("start", 1), ("end", 1), ("start", 2), ("end", 2)]
+
+
+# ---- restoring an earlier conversation ----
+
+def test_an_earlier_conversation_can_be_restored_and_is_sent_with_the_next_question():
+    ollama = FakeOllama([text_reply("second answer")])
+    llm, http = make_service(ollama)
+
+    async def go():
+        async with http:
+            engine = AiEngine(FakeMCP(), llm)
+            engine.restore_history([
+                {"role": "user", "content": "first?"}, {"role": "assistant", "content": "first answer"},
+                {"role": "tool", "content": "ignored"}, {"role": "user", "content": 5},
+            ])
+            return await engine.ask("second?")
+
+    asyncio.run(go())
+
+    assert [m["content"] for m in ollama.chats[0]["messages"]][1:] == ["first?", "first answer", "second?"]
+
+
+def test_a_restored_conversation_is_trimmed_to_the_history_limit():
+    llm, http = make_service(FakeOllama([text_reply("x")]), max_history_messages=4)
+    engine = AiEngine(FakeMCP(), llm)
+
+    engine.restore_history([{"role": r, "content": f"m{n}"} for n, r in enumerate(["user", "assistant"] * 5)])
+
+    assert [m["content"] for m in engine.history[1:]] == ["m6", "m7", "m8", "m9"]
+    asyncio.run(http.aclose())

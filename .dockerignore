@@ -9,4 +9,5 @@
 !tools/
 !mcp_client/
 !ai_engine/
+!backend/
 **/__pycache__

@@ -1,5 +1,6 @@
 # API documentation
 
+- [backend-api.md](backend-api.md): the REST API of the FastAPI backend: endpoints, envelope, error codes, settings.
 - [ai-engine.md](ai-engine.md): the local AI engine (`ai_engine`): settings, `AiEngine`, results, errors.
 - [mcp-client.md](mcp-client.md): the reusable MCP client (`mcp_client`): methods, results, errors, logging.
 - [tools.md](tools.md): every MCP tool with its description, arguments, defaults and result fields. It is generated from the running server (`python scripts/generate_tool_docs.py`) and a test fails when it is out of date.

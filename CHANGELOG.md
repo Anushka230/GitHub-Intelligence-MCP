@@ -5,6 +5,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). The project has
 ## [Unreleased]
 
 ### Added
+- `backend` package: FastAPI application with versioned endpoints under `/api/v1` for chat (stored conversations), repositories, issues, pull requests, commits, MCP tools and health checks. Layers: routes, Pydantic schemas, services (chat, GitHub, AI, MCP), SQLAlchemy models and repository on SQLite, settings, structured JSON logging with request ids, one error envelope, CORS for the frontend. Documented in `docs/api-documentation/backend-api.md` and `docs/architecture/backend.md`, Swagger UI at `/docs`.
+- `AiEngine.restore_history()` to continue a stored conversation.
+- `fastapi`, `uvicorn`, `sqlalchemy` and `aiosqlite` in `requirements.txt`.
 - `ai_engine` package: `AiEngine` (tool-calling loop with `ask`, `start`, `reset`), `OllamaService` (retries, model capability check, strict reply parsing), `AiConfig` (environment variables), typed `AnswerResult` and `ToolExecution` records, one exception class per model failure. Bounded by rounds, tool calls and duplicate detection, read-only (write-verb tools are never offered). Documented in `docs/architecture/ai-engine.md` and `docs/api-documentation/ai-engine.md`.
 - `chat.py` shows each executed tool and a summary line (model, rounds, time, tokens), loads `.env`, and `AI_LOG_LEVEL=INFO` logs the whole flow.
 - `mcp_client` package: a reusable MCP client (`McpClient` with `connect`, `list_tools`, `call_tool`, `close`), `ServerConfig`, `ToolRegistry`, typed `ToolInfo` and `ToolResult`, argument validation, timeouts, logging and one exception class per failure. Documented with flow diagrams in `docs/architecture/mcp-client.md` and `docs/api-documentation/mcp-client.md`.

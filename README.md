@@ -199,6 +199,25 @@ asyncio.run(main())
 
 Settings are environment variables or lines in `.env`, all optional: `OLLAMA_URL`, `OLLAMA_MODEL`, `OLLAMA_TIMEOUT`, `OLLAMA_RETRIES`, `OLLAMA_TEMPERATURE`, `OLLAMA_NUM_CTX`, `OLLAMA_KEEP_ALIVE`, `AI_MAX_ROUNDS`, `AI_MAX_TOOL_CALLS`, `AI_MAX_HISTORY`, `AI_MAX_TOOL_CHARS` and `AI_LOG_LEVEL=INFO` (see `.env.example`). The model must support tools, `llama3.2:3b` does (Ollama reports the `tools` capability for it). Reference: [docs/api-documentation/ai-engine.md](docs/api-documentation/ai-engine.md), flow diagrams: [docs/architecture/ai-engine.md](docs/architecture/ai-engine.md).
 
+## Backend API
+
+`backend/` is a FastAPI application for the frontend: chat with stored conversations (SQLite), read-only GitHub endpoints, the MCP tools, and health checks. It uses `ai_engine`, `mcp_client` and the MCP server, and keeps the GitHub token on the backend only.
+
+```bash
+uvicorn backend.main:app --port 8000     # Ollama has to be running
+```
+
+Swagger UI is at http://localhost:8000/docs. Every response has the same envelope (`success`, `data` or `error`, `meta.request_id`). Settings (`DATABASE_URL`, `CORS_ORIGINS`, `CHAT_TIMEOUT`, `LOG_FORMAT`, ... all optional) are listed in `.env.example`.
+
+| Endpoint | |
+|---|---|
+| `POST /api/v1/chat`, `GET /api/v1/chat/history`, `GET /api/v1/chat/{conversation_id}` | ask the assistant, list and read conversations |
+| `GET /api/v1/repositories`, `/{owner}/{repo}`, `/{owner}/{repo}/issues`, `/issues/counts`, `/pull-requests`, `/commits` | GitHub data |
+| `GET /api/v1/mcp/tools`, `POST /api/v1/mcp/tools/{tool_name}/execute` | list and run MCP tools |
+| `GET /api/v1/health`, `/health/ai`, `/health/mcp` | liveness, Ollama, MCP server |
+
+Reference: [docs/api-documentation/backend-api.md](docs/api-documentation/backend-api.md), architecture and flow diagrams: [docs/architecture/backend.md](docs/architecture/backend.md). There is no login yet, so run it on localhost.
+
 ## What's in the repo
 
 | Path | Purpose |
@@ -209,6 +228,7 @@ Settings are environment variables or lines in `.env`, all optional: `OLLAMA_URL
 | `models.py` | the Pydantic model of every tool result, the client checks its answers against them and the server publishes them as the output schema of each tool |
 | `mcp_client/` | the reusable MCP client: connection, tool discovery, argument checks, timeouts, typed results and errors |
 | `ai_engine/` | the local AI engine: Ollama connection, tool definitions for the model, the bounded tool loop, typed answers with the executed tools |
+| `backend/` | the FastAPI backend: routes, schemas, services, SQLite storage, settings, error handling |
 | `chat.py` | command line chat on top of `ai_engine` |
 | `docs/api-documentation/tools.md` | every tool with arguments and result fields, made by `scripts/generate_tool_docs.py` (a test fails if it is out of date) |
 | `scripts/eval_tool_selection.py` | asks the local model 16 questions and counts which tool it picks first (needs Ollama, `--paraphrased` uses other wording) |

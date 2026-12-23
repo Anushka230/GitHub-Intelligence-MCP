@@ -957,6 +957,23 @@ Learned:
 
 Not done: Docker `ollama` and `chat` services were not run for real, the tool-selection evals were not repeated with temperature 0, there is still only one MCP server and the stdio transport.
 
+## Session 50: Phase 7, the FastAPI backend
+
+What I did:
+- `backend/`: routes, schemas, services (chat, GitHub, AI, MCP), SQLAlchemy models and repository (SQLite, async), settings, JSON logging with request ids, one error envelope, CORS. 14 endpoints under `/api/v1`, Swagger at `/docs`.
+- `McpService` owns the one MCP connection and starts the server again after it was lost. `AiService` makes one `AiEngine` per question, restored from the stored conversation (new `AiEngine.restore_history`), with a slot limit and a timeout that includes the wait.
+- The database is never held open while the model works, the exchange is saved in one transaction at the end, so a failed question leaves nothing behind.
+- Tests: 126 new (`test_backend_api.py`, `test_backend_failures.py`, `test_backend_db.py`). I broke the code 12 ways on purpose, 11 were caught at once, the 12th (checking the model again after a failure) needed a new test.
+- Live: uvicorn with the real server, real GitHub and `llama3.2:3b`. The chat answered 147 open and 1387 closed issues, the same numbers the counts endpoint gives. 160 s on this CPU.
+
+Learned:
+- `asyncio.TimeoutError` is not `TimeoutError` on Python 3.10 (again). The 504 handler missed it until a test used the 3.10 interpreter.
+- The fake Ollama service had its own `retries=2`, so a test for a 500 error passed through a silent retry. A test helper that hides a failure makes the test pass for the wrong reason.
+- A health check that returns 200 with "down" in the body is invisible to monitors, so a down dependency is 503 with the same envelope.
+- A test that put `time.sleep` in a fake handler blocked the whole event loop, so the timeout could not fire. Use `asyncio.sleep` in async handlers.
+
+Not done: no login (run on localhost), no delete or rename of conversations in the API, no streaming of the answer, no Docker service for the backend (only the code is in the image), the React frontend.
+
 ## Next
 
 Phase 6 is done. Open ideas: run the tool selection sets again with temperature 0, a streaming answer, try the `ollama` and `chat` Docker services for real (needs disk space for the Ollama image), a manager for several MCP servers and a second transport when something needs them, the two weak model questions (who changed X recently, show the newest issues), then the next phase of the brief (the FastAPI backend will use `mcp_client`).

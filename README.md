@@ -211,12 +211,22 @@ Swagger UI is at http://localhost:8000/docs. Every response has the same envelop
 
 | Endpoint | |
 |---|---|
-| `POST /api/v1/chat`, `GET /api/v1/chat/history`, `GET /api/v1/chat/{conversation_id}` | ask the assistant, list and read conversations |
+| `POST /api/v1/chat`, `GET /api/v1/chat/history`, `GET`, `PATCH` (rename), `DELETE /api/v1/chat/{conversation_id}` | ask the assistant, list, read, rename and delete conversations |
 | `GET /api/v1/repositories`, `/{owner}/{repo}`, `/{owner}/{repo}/issues`, `/issues/counts`, `/pull-requests`, `/commits` | GitHub data |
 | `GET /api/v1/mcp/tools`, `POST /api/v1/mcp/tools/{tool_name}/execute` | list and run MCP tools |
-| `GET /api/v1/health`, `/health/ai`, `/health/mcp` | liveness, Ollama, MCP server |
+| `GET /api/v1/health`, `/health/ai`, `/health/mcp`, `GET /api/v1/auth/status` | liveness, Ollama, MCP server, is a key needed |
 
-Reference: [docs/api-documentation/backend-api.md](docs/api-documentation/backend-api.md), architecture and flow diagrams: [docs/architecture/backend.md](docs/architecture/backend.md). There is no login yet, so run it on localhost.
+Reference: [docs/api-documentation/backend-api.md](docs/api-documentation/backend-api.md), architecture and flow diagrams: [docs/architecture/backend.md](docs/architecture/backend.md). 
+**Security.** Set `API_KEY` in `.env` (16+ characters) and every request but the liveness check needs `Authorization: Bearer <key>`; the web app asks for it. Requests are rate limited per client (429 with `Retry-After`), a slow request ends with 504, and the database schema is migrated with Alembic at startup. Without `API_KEY` the API is open, so keep it on localhost.
+
+### Backend and web app in Docker
+
+```bash
+docker compose --profile web up -d --build
+docker compose exec ollama ollama pull llama3.2:3b     # once
+```
+
+Open http://localhost:8080. nginx serves the React build and forwards `/api` to the `api` service, so there is no CORS. Both ports are published on `127.0.0.1` only. Put `GITHUB_TOKEN` and `API_KEY` in `.env`; the conversations live in the `api-data` volume.
 
 ## Frontend
 

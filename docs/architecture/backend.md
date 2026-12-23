@@ -8,7 +8,8 @@
 flowchart TD
     fe["React frontend"] -->|HTTP JSON| mw
     subgraph backend
-        mw["middleware: CORS · request id · timing · logging · 500 catch-all"]
+        mw["middleware: CORS · request id · timing · logging · 500 catch-all · request timeout"]
+        sec["api/security: API key check · rate limits (dependencies)"]
         routes["api/routes: chat · repositories · mcp · health<br/>(HTTP only: parse, call a service, wrap in the envelope)"]
         schemas["schemas/: Pydantic request and response models, envelope"]
         subgraph services
@@ -21,7 +22,7 @@ flowchart TD
         errors["errors.py: ApiError + translation of every internal exception"]
         cfg["config.py: Settings from environment"]
     end
-    mw --> routes --> services
+    mw --> sec --> routes --> services
     routes -.-> schemas
     chat --> db
     chat --> ai
@@ -121,6 +122,8 @@ erDiagram
     }
 ```
 
+The schema is versioned with Alembic (`backend/migrations/`). At startup `Database.migrate()` runs `upgrade head` on the engine's own connection. A database made by `create_all` in an earlier version (tables, no `alembic_version`) is stamped with revision `0001` first, because that revision is exactly its schema. A test compares the migrated schema with the models, so a model change without a migration fails CI.
+
 SQLite runs with `foreign_keys=ON` (deleting a conversation removes its rows), WAL mode and a 5 s busy timeout. Access is async (`aiosqlite`). Only user and assistant messages are given back to the model as context, old tool messages are not, but every tool execution stays stored for display and audit.
 
 ## Errors
@@ -150,7 +153,11 @@ flowchart LR
 ## Security notes
 
 - The GitHub token exists only in the environment of the MCP server process. Tests check that it appears in no response, no prompt and not in the database file.
-- CORS lists exact origins (`*` is refused), allows `GET`, `POST`, `OPTIONS` and no credentials.
+- CORS lists exact origins (`*` is refused), allows `GET`, `POST`, `PATCH`, `DELETE`, `OPTIONS` and no credentials.
+- **API key.** With `API_KEY` set, every route but `GET /health` and `GET /auth/status` needs `Authorization: Bearer <key>`, compared with `secrets.compare_digest`. It is a FastAPI dependency on the routers (not middleware), so Swagger UI gets an Authorize button and the 401 uses the normal error envelope. Wrong keys count per client, past `AUTH_FAIL_LIMIT_PER_MINUTE` the client is blocked even with the right key, so it can't be guessed. A missing key is not a guess.
+- **Rate limits.** `backend/ratelimit.py` is a sliding window per client in memory: general, a stricter one for chat, and the failed-key limit. A refused request is not counted and not executed, the answer is `429` with `Retry-After`. Behind several worker processes each would count alone, a shared store would be needed then. The client address is the socket address; `TRUST_PROXY=true` uses the last `X-Forwarded-For` entry, which only the proxy in front adds, so a client can't choose it.
+- **Request timeout.** `TimeoutMiddleware` is a plain ASGI middleware: cancelling a `@app.middleware("http")` handler did not reach the route promptly in the tests (the 504 came only after the slow call ended). Chat gets `CHAT_TIMEOUT` + 20 s, everything else `REQUEST_TIMEOUT`.
 - Direct tool execution refuses tools with a write verb in the name, the chat never offers them.
 - The log never contains message text, tool results or tokens. Request logs have method, path, status, duration and request id.
-- There is no authentication yet. Run the backend on localhost or behind an authenticating proxy until a login phase is added.
+- One shared key is authentication, not user accounts: whoever has it can read every conversation. Use HTTPS in front of it when it leaves your computer, the key is sent in a header.
+- Without `API_KEY` the API is open. The Docker `api` service is published on `127.0.0.1` only for that reason.

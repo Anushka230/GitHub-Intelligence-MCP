@@ -63,6 +63,18 @@ textarea { resize: vertical; width: 100%; }
 .new-chat { width: 100%; margin-bottom: .75rem; }
 .conversation-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .15rem; }
 .conversation-list li { min-width: 0; }
+.conversation-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.conversation-actions { display: flex; opacity: 0; }
+.conversation-item:hover .conversation-actions, .conversation-item:focus-within .conversation-actions { opacity: 1; }
+.conversation-actions button { font-size: .95rem; }
+@media (hover: none) { .conversation-actions { opacity: 1; } }
+.rename-form, .confirm-delete { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; padding: .35rem .2rem; }
+.rename-form input { flex: 1 1 100%; min-width: 0; }
+.confirm-delete span { flex: 1 1 100%; font-size: .9rem; }
+button.danger { background: #b3261e; border-color: #b3261e; color: #fff; }
+.login { max-width: 26rem; margin: 4rem auto; }
+.login-form { display: grid; gap: .5rem; margin: 1rem 0; }
+.topbar button.ghost { font-size: .9rem; color: var(--muted); border-color: var(--border); }
 .conversation-list a { min-width: 0; display: flex; flex-direction: column; padding: .45rem .6rem; border-radius: 6px; color: var(--text); text-decoration: none; }
 .conversation-list a:hover { background: var(--panel-2); }
 .conversation-list a.active { background: var(--panel-2); box-shadow: inset 3px 0 var(--accent); }

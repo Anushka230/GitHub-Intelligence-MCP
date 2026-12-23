@@ -148,6 +148,56 @@ export function ChatPage() {
   }
 
   const conversations = history.data?.data ?? [];
+  const [renaming, setRenaming] = useState<{ id: string; title: string } | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [sidebarError, setSidebarError] = useState<ApiError | null>(null);
+
+  async function saveRename() {
+    if (!renaming) return;
+    const title = renaming.title.trim();
+    const current = conversations.find((c) => c.id === renaming.id);
+    if (!title || title === current?.title) {
+      setRenaming(null);
+      return;
+    }
+    setBusyId(renaming.id);
+    setSidebarError(null);
+    try {
+      await api.renameConversation(renaming.id, title);
+      setRenaming(null);
+      history.reload();
+    } catch (problem) {
+      setSidebarError(toApiError(problem));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function remove(id: string) {
+    setBusyId(id);
+    setSidebarError(null);
+    try {
+      await api.deleteConversation(id);
+      setConfirmDelete(null);
+      history.reload();
+      if (id === conversationId) {
+        shownId.current = undefined;
+        setMessages([]);
+        navigate("/chat");
+      }
+    } catch (problem) {
+      const failure = toApiError(problem);
+      if (failure.code === "conversation_not_found") {
+        setConfirmDelete(null); // it is gone already, the list is just out of date
+        history.reload();
+      } else {
+        setSidebarError(failure);
+      }
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   return (
     <div className="chat-layout">
@@ -158,15 +208,59 @@ export function ChatPage() {
         {history.loading && !history.data && <Spinner label="Loading conversations..." />}
         {history.error && <ErrorBanner error={history.error} onRetry={history.reload} />}
         {history.data && conversations.length === 0 && <p className="muted small">No conversations yet.</p>}
+        <ErrorBanner error={sidebarError} onDismiss={() => setSidebarError(null)} />
         <ul className="conversation-list">
           {conversations.map((c) => (
             <li key={c.id}>
-              <Link to={`/chat/${c.id}`} className={c.id === conversationId ? "active" : undefined} aria-current={c.id === conversationId ? "page" : undefined}>
-                <span className="conversation-title">{c.title}</span>
-                <span className="muted small">
-                  {timeAgo(c.updated_at)} · {c.message_count} messages
-                </span>
-              </Link>
+              {renaming?.id === c.id ? (
+                <form
+                  className="rename-form"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void saveRename();
+                  }}
+                >
+                  <input
+                    aria-label="New title"
+                    value={renaming.title}
+                    maxLength={120}
+                    autoFocus
+                    onChange={(event) => setRenaming({ id: c.id, title: event.target.value })}
+                    onKeyDown={(event) => event.key === "Escape" && setRenaming(null)}
+                  />
+                  <button type="submit" className="primary" disabled={busyId === c.id || !renaming.title.trim()}>
+                    Save
+                  </button>
+                  <button type="button" onClick={() => setRenaming(null)}>
+                    Cancel
+                  </button>
+                </form>
+              ) : confirmDelete === c.id ? (
+                <div className="confirm-delete" role="group" aria-label={`Delete ${c.title}?`}>
+                  <span>Delete this conversation?</span>
+                  <button className="danger" onClick={() => void remove(c.id)} disabled={busyId === c.id}>
+                    Delete
+                  </button>
+                  <button onClick={() => setConfirmDelete(null)}>Keep</button>
+                </div>
+              ) : (
+                <div className="conversation-item">
+                  <Link to={`/chat/${c.id}`} className={c.id === conversationId ? "active" : undefined} aria-current={c.id === conversationId ? "page" : undefined}>
+                    <span className="conversation-title">{c.title}</span>
+                    <span className="muted small">
+                      {timeAgo(c.updated_at)} · {c.message_count} messages
+                    </span>
+                  </Link>
+                  <div className="conversation-actions">
+                    <button className="ghost" aria-label={`Rename ${c.title}`} title="Rename" onClick={() => { setConfirmDelete(null); setRenaming({ id: c.id, title: c.title }); }}>
+                      ✎
+                    </button>
+                    <button className="ghost" aria-label={`Delete ${c.title}`} title="Delete" onClick={() => { setRenaming(null); setConfirmDelete(c.id); }}>
+                      🗑
+                    </button>
+                  </div>
+                </div>
+              )}
             </li>
           ))}
         </ul>

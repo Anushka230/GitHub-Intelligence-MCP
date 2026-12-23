@@ -1,4 +1,5 @@
 import { NavLink, Navigate, Route, Routes } from "react-router-dom";
+import { AuthGate } from "./components/AuthGate";
 import { StatusBar } from "./components/StatusBar";
 import { ChatPage } from "./pages/ChatPage";
 import { RepositoriesPage } from "./pages/RepositoriesPage";
@@ -6,6 +7,10 @@ import { RepositoryPage } from "./pages/RepositoryPage";
 import { ToolsPage } from "./pages/ToolsPage";
 
 export function App() {
+  return <AuthGate>{(signOut) => <Shell signOut={signOut} />}</AuthGate>;
+}
+
+function Shell({ signOut }: { signOut: (() => void) | null }) {
   return (
     <div className="app">
       <header className="topbar">
@@ -16,6 +21,11 @@ export function App() {
           <NavLink to="/tools">Tools</NavLink>
         </nav>
         <StatusBar />
+        {signOut && (
+          <button className="ghost" onClick={signOut}>
+            Sign out
+          </button>
+        )}
       </header>
       <main className="content">
         <Routes>

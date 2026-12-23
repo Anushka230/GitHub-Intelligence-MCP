@@ -28,6 +28,23 @@ class Settings(BaseModel):
     max_concurrent_chats: int = Field(default=1, ge=1, le=16, description="questions answered at the same time")
     context_messages: int = Field(default=20, ge=0, le=200, description="earlier messages given to the model")
     docs_enabled: bool = True
+    # security and limits
+    api_key: str | None = Field(default=None, repr=False, description="When set, every request except /health needs 'Authorization: Bearer <key>'")
+    trust_proxy: bool = Field(default=False, description="Take the client address from X-Forwarded-For. Only behind a proxy you control.")
+    request_timeout: float = Field(default=90.0, gt=0, description="seconds for any request except chat, which has CHAT_TIMEOUT")
+    rate_limit_per_minute: int = Field(default=120, ge=0, description="requests per minute and client, 0 switches it off")
+    chat_rate_limit_per_minute: int = Field(default=10, ge=0, description="chat questions per minute and client, 0 switches it off")
+    auth_fail_limit_per_minute: int = Field(default=10, ge=1, description="wrong API keys per minute and client before it is blocked")
+
+    @field_validator("api_key")
+    @classmethod
+    def _key(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        value = value.strip()
+        if len(value) < 16:
+            raise ValueError("must be at least 16 characters, for example: python -c \"import secrets; print(secrets.token_urlsafe(32))\"")
+        return value
 
     @field_validator("log_level")
     @classmethod
@@ -59,7 +76,8 @@ class Settings(BaseModel):
     def from_env(cls, env: "dict[str, str] | os._Environ[str] | None" = None) -> "Settings":
         """DATABASE_URL, CORS_ORIGINS (comma separated), LOG_LEVEL, LOG_FORMAT, CHAT_TIMEOUT,
         MCP_CONNECT_TIMEOUT, MCP_CALL_TIMEOUT, HEALTH_TIMEOUT, MAX_MESSAGE_CHARS,
-        MAX_CONCURRENT_CHATS, CONTEXT_MESSAGES, DOCS_ENABLED. Empty variables keep the default."""
+        MAX_CONCURRENT_CHATS, CONTEXT_MESSAGES, DOCS_ENABLED, API_KEY, TRUST_PROXY, REQUEST_TIMEOUT,
+        RATE_LIMIT_PER_MINUTE, CHAT_RATE_LIMIT_PER_MINUTE, AUTH_FAIL_LIMIT_PER_MINUTE. Empty variables keep the default."""
         source = os.environ if env is None else env
         names = {
             "database_url": "DATABASE_URL", "log_level": "LOG_LEVEL", "log_format": "LOG_FORMAT",
@@ -67,6 +85,9 @@ class Settings(BaseModel):
             "mcp_call_timeout": "MCP_CALL_TIMEOUT", "health_timeout": "HEALTH_TIMEOUT",
             "max_message_chars": "MAX_MESSAGE_CHARS", "max_concurrent_chats": "MAX_CONCURRENT_CHATS",
             "context_messages": "CONTEXT_MESSAGES", "docs_enabled": "DOCS_ENABLED",
+            "api_key": "API_KEY", "trust_proxy": "TRUST_PROXY", "request_timeout": "REQUEST_TIMEOUT",
+            "rate_limit_per_minute": "RATE_LIMIT_PER_MINUTE", "chat_rate_limit_per_minute": "CHAT_RATE_LIMIT_PER_MINUTE",
+            "auth_fail_limit_per_minute": "AUTH_FAIL_LIMIT_PER_MINUTE",
         }
         values: dict[str, object] = {f: source[n].strip() for f, n in names.items() if source.get(n, "").strip()}
         origins = source.get("CORS_ORIGINS", "").strip()

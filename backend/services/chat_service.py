@@ -63,6 +63,24 @@ class ChatService:
             for c, count in rows
         ], total
 
+    async def rename(self, conversation_id: UUID, title: str) -> ConversationSummary:
+        async with self._db.session() as session:
+            repo = ConversationRepository(session)
+            conversation = await repo.rename(str(conversation_id), title)
+            if conversation is None:
+                raise not_found("That conversation does not exist.", "conversation_not_found")
+            count = await repo.message_count(str(conversation_id))
+        return ConversationSummary(
+            id=conversation_id, title=conversation.title, created_at=conversation.created_at,
+            updated_at=conversation.updated_at, message_count=count,
+        )
+
+    async def delete(self, conversation_id: UUID) -> None:
+        async with self._db.session() as session:
+            if not await ConversationRepository(session).delete(str(conversation_id)):
+                raise not_found("That conversation does not exist.", "conversation_not_found")
+        logger.info("conversation deleted", extra={"conversation_id": str(conversation_id)})
+
     async def get(self, conversation_id: UUID) -> ConversationDetail:
         async with self._db.session() as session:
             conversation = await ConversationRepository(session).get(str(conversation_id))

@@ -13,6 +13,7 @@ from backend.services.ai_service import AiService
 from backend.services.mcp_service import McpService
 
 router = APIRouter(prefix="/health", tags=["system"])
+open_router = APIRouter(prefix="/health", tags=["system"])  # the liveness check needs no key and no rate limit
 DOWN = {503: {"model": ApiResponse[HealthData], "description": "A dependency is down"}}
 
 
@@ -23,7 +24,7 @@ def _reply(request: Request, data: HealthData) -> ApiResponse | JSONResponse:
     return JSONResponse(status_code=503, content=body.model_dump(mode="json"))
 
 
-@router.get("", response_model=ApiResponse[HealthData], summary="Is the backend up", responses=DOWN)
+@open_router.get("", response_model=ApiResponse[HealthData], summary="Is the backend up", responses=DOWN)
 async def health(request: Request, db: Annotated[Database, Depends(get_database)]):
     """Liveness plus the database. It does not call Ollama or the MCP server, see `/health/ai` and `/health/mcp`."""
     try:

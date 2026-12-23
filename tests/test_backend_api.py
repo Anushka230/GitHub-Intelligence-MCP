@@ -461,7 +461,7 @@ def test_a_value_the_server_refuses_comes_back_as_a_tool_error(monkeypatch):
 def test_unknown_path_and_wrong_method_use_the_error_envelope():
     with backend() as (client, _):
         assert_envelope_error(client.get(f"{API}/nothing-here"), 404, "not_found")
-        assert_envelope_error(client.delete(f"{API}/chat/history"), 405, "method_not_allowed")
+        assert_envelope_error(client.put(f"{API}/chat/history"), 405, "method_not_allowed")
 
 
 def test_a_request_id_from_the_caller_is_kept_and_an_odd_one_is_replaced():
@@ -501,8 +501,9 @@ def test_swagger_ui_and_openapi_document_every_endpoint():
         ("get", "/api/v1/repositories/{owner}/{repo}/pull-requests"), ("get", "/api/v1/repositories/{owner}/{repo}/commits"),
         ("get", "/api/v1/mcp/tools"), ("post", "/api/v1/mcp/tools/{tool_name}/execute"),
         ("get", "/api/v1/health"), ("get", "/api/v1/health/ai"), ("get", "/api/v1/health/mcp"),
+            ("get", "/api/v1/auth/status"), ("patch", "/api/v1/chat/{conversation_id}"), ("delete", "/api/v1/chat/{conversation_id}"),
     }
-    assert {(m, p) for p, item in paths.items() for m in item if m in ("get", "post")} == expected
+    assert {(m, p) for p, item in paths.items() for m in item if m in ("get", "post", "patch", "delete")} == expected
     assert all(item[m]["summary"] for p, item in paths.items() for m in item)
 
 

@@ -2,7 +2,9 @@ import type {
   ChatData,
   CommitRow,
   ConversationDetail,
+  AuthStatus,
   ConversationSummary,
+  DeleteResult,
   ExecuteResult,
   Health,
   IssueCounts,
@@ -23,6 +25,8 @@ export class ApiError extends Error {
     public status: number,
     public requestId?: string,
     public details?: unknown,
+    /** seconds to wait, from the Retry-After header of a 429 */
+    public retryAfter?: number,
   ) {
     super(message);
     this.name = "ApiError";
@@ -34,17 +38,49 @@ const DEFAULT_TIMEOUT_MS = 30_000;
 // a little more than the backend's CHAT_TIMEOUT (420 s), so the backend answers first with its own error
 export const CHAT_TIMEOUT_MS = 440_000;
 
+// ---- the API key (when the backend has API_KEY set) ----
+// sessionStorage: gone when the tab closes, and not readable by other sites. It is never put in a URL.
+const KEY_STORAGE = "github-intelligence.api-key";
+
+export function getApiKey(): string | null {
+  try {
+    return sessionStorage.getItem(KEY_STORAGE);
+  } catch {
+    return null;
+  }
+}
+
+export function setApiKey(key: string | null): void {
+  try {
+    if (key) sessionStorage.setItem(KEY_STORAGE, key);
+    else sessionStorage.removeItem(KEY_STORAGE);
+  } catch {
+    /* storage blocked: the key then lives only until the page reloads */
+  }
+}
+
+/** `hadKey`: a stored key was sent and refused, as opposed to no key being sent at all */
+type Listener = (hadKey: boolean) => void;
+const authListeners = new Set<Listener>();
+/** Called when the backend refuses the key (401), so the app can ask for it again. Returns the unsubscribe function. */
+export function onUnauthorized(listener: Listener): () => void {
+  authListeners.add(listener);
+  return () => authListeners.delete(listener);
+}
+
 export function isAbort(error: unknown): boolean {
   return error instanceof DOMException && error.name === "AbortError";
 }
 
 interface RequestOptions {
-  method?: "GET" | "POST";
+  method?: "GET" | "POST" | "PATCH" | "DELETE";
   body?: unknown;
   timeoutMs?: number;
   signal?: AbortSignal;
   /** return the body of a 503 health answer instead of throwing */
   allowDown?: boolean;
+  /** send this key instead of the stored one (to try a key before keeping it) */
+  key?: string;
 }
 
 interface Result<T> {
@@ -59,6 +95,14 @@ function query(params: Record<string, string | number | undefined>): string {
   }
   const text = search.toString();
   return text ? `?${text}` : "";
+}
+
+function headers(hasBody: boolean, keyOverride?: string): Record<string, string> | undefined {
+  const result: Record<string, string> = {};
+  if (hasBody) result["Content-Type"] = "application/json";
+  const key = keyOverride ?? getApiKey();
+  if (key) result["Authorization"] = `Bearer ${key}`;
+  return Object.keys(result).length ? result : undefined;
 }
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<Result<T>> {
@@ -78,7 +122,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<R
     try {
       response = await fetch(`${API_BASE}/api/v1${path}`, {
         method,
-        headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+        headers: headers(body !== undefined, options.key),
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: controller.signal,
       });
@@ -97,12 +141,19 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<R
     if (payload?.success === true) return { data: payload.data as T, meta: payload.meta as Meta };
     if (allowDown && payload?.data?.status) return { data: payload.data as T, meta: payload.meta as Meta };
     const error = payload?.error;
+    if (response.status === 401 && error?.code === "unauthorized") {
+      const hadKey = getApiKey() !== null;
+      setApiKey(null); // it is wrong or was changed
+      authListeners.forEach((listener) => listener(hadKey));
+    }
+    const wait = Number(response.headers.get("Retry-After"));
     throw new ApiError(
       error?.code ?? "http_error",
       error?.message ?? `The backend answered with HTTP ${response.status}.`,
       response.status,
       payload?.meta?.request_id,
       error?.details,
+      Number.isFinite(wait) && wait > 0 ? wait : undefined,
     );
   } finally {
     clearTimeout(timer);
@@ -119,6 +170,12 @@ export const api = {
   history: (limit = 30, offset = 0, signal?: AbortSignal) =>
     request<ConversationSummary[]>(`/chat/history${query({ limit, offset })}`, { signal }),
   conversation: (id: string, signal?: AbortSignal) => request<ConversationDetail>(`/chat/${id}`, { signal }),
+  renameConversation: (id: string, title: string, signal?: AbortSignal) =>
+    request<ConversationSummary>(`/chat/${id}`, { method: "PATCH", body: { title }, signal }),
+  deleteConversation: (id: string, signal?: AbortSignal) => request<DeleteResult>(`/chat/${id}`, { method: "DELETE", signal }),
+
+  // auth
+  authStatus: (key?: string, signal?: AbortSignal) => request<AuthStatus>("/auth/status", { signal, key }),
 
   // repositories
   repositories: (owner: string, limit = 30, signal?: AbortSignal) =>

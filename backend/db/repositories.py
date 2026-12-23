@@ -85,6 +85,18 @@ class ConversationRepository:
         await self._session.commit()
         return answer
 
+    async def rename(self, conversation_id: str, title: str) -> Conversation | None:
+        """New title. updated_at stays, it orders the list by the last activity and a rename is none."""
+        conversation = await self._session.get(Conversation, conversation_id)
+        if conversation is None:
+            return None
+        conversation.title = title
+        await self._session.commit()
+        return conversation
+
+    async def message_count(self, conversation_id: str) -> int:
+        return await self._session.scalar(select(func.count(Message.id)).where(Message.conversation_id == conversation_id)) or 0
+
     async def delete(self, conversation_id: str) -> bool:
         conversation = await self._session.get(Conversation, conversation_id)
         if conversation is None:

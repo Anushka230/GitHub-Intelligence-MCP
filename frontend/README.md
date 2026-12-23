@@ -30,7 +30,9 @@ In development Vite forwards `/api` to `http://localhost:8000` (change with `VIT
 VITE_API_URL=https://api.example.com npm run build
 ```
 
-The backend must list the site in `CORS_ORIGINS`. `dist/` is plain static files.
+The backend must list the site in `CORS_ORIGINS`. `dist/` is plain static files. `frontend/Dockerfile` builds it and serves it with nginx, which also forwards `/api` to the backend (`docker compose --profile web up -d --build` in the repository root), then no `VITE_API_URL` and no CORS are needed.
+
+If the backend has `API_KEY` set, the app shows a login first and keeps the key in the tab (`sessionStorage`).
 
 ## Pages
 
@@ -40,5 +42,7 @@ The backend must list the site in `CORS_ORIGINS`. `dist/` is plain static files.
 | `/repositories?owner=...` | repositories of a user or organization, or type `owner/repo` to open one |
 | `/repositories/:owner/:repo` | details, issue counts, tabs for issues, pull requests and commits |
 | `/tools` | the MCP tools with their arguments, run one directly |
+
+In the chat, hover a conversation (or tab to it) to rename or delete it.
 
 The top bar shows whether the backend, the AI model and the GitHub tool server are reachable.

@@ -64,8 +64,12 @@ sequenceDiagram
 - **A question belongs to the conversation it was asked in.** If the user opens another conversation while the model works, the answer is not put into the wrong one, the history list is refreshed instead.
 - **Stop** cancels the browser request only. The backend may still finish and store the answer, so it can appear in the history later (the notice says so).
 - **Dev proxy.** In development Vite forwards `/api` to the backend, so the browser sees one origin and no CORS. A production build sets `VITE_API_URL`, and the backend's `CORS_ORIGINS` must list the site.
+- **API key.** `AuthGate` asks `GET /auth/status` first. With no key needed it is invisible (the app is shown while the check runs, so the usual case does not wait). When a key is needed, a login form tries the key against `/auth/status` and keeps it in `sessionStorage` (gone when the tab closes, never in a URL). Every request sends it as a Bearer token. A 401 clears the stored key and returns to the login with a message, which is how a changed `API_KEY` shows up. Sign out clears it.
+- **429.** The client keeps `Retry-After` on the `ApiError`, the banner says "Try again in N seconds" and the typed question stays in the box.
+- **Rename and delete** live in the sidebar. Delete asks inline (a window dialog would be harder to test and to use with a keyboard); deleting the open conversation goes back to `/chat`; a 404 on delete counts as done.
+- **Production.** The `web` service builds the app and nginx forwards `/api`, so `VITE_API_URL` stays empty and no CORS is needed.
 - **Accessibility.** Landmarks and labels on every control, `aria-live` on the thread, `aria-current` on the open conversation, status pills readable by screen readers, focus outlines, reduced-motion spinner, light and dark theme from the system setting.
 
 ## Not done
 
-No login (the backend has none), no streaming of the answer, no rename or delete of conversations (the backend has no endpoint), no pagination of the conversation list beyond the newest 50, no end-to-end browser test in CI.
+No streaming of the answer, no user accounts (one shared API key), no pagination of the conversation list beyond the newest 50, no end-to-end browser test in CI.

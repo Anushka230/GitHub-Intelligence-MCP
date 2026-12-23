@@ -6,6 +6,10 @@
 #       docker compose --profile chat up -d ollama
 #       docker compose exec ollama ollama pull llama3.2:3b      # once
 #       docker compose run --rm chat
+#   REST API + web UI:
+#       docker compose --profile web up -d --build
+#       docker compose exec ollama ollama pull llama3.2:3b      # once
+#       open http://localhost:8080   (the API alone: http://localhost:8000/docs)
 #
 # GITHUB_TOKEN is read from the .env file (optional) and passed to the containers at run time.
 
@@ -30,7 +34,7 @@ services:
 
   ollama:
     image: ollama/ollama:latest
-    profiles: ["chat"]
+    profiles: ["chat", "web"]
     environment:
       OLLAMA_MODELS: /models
     volumes:
@@ -56,5 +60,48 @@ services:
       ollama:
         condition: service_healthy
 
+  # the REST API. Reached through the web service, or directly on 127.0.0.1:8000
+  api:
+    <<: *app
+    profiles: ["web"]
+    command: ["-m", "uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "127.0.0.1:8000:8000"   # published to this computer only, not to the network
+    environment:
+      OLLAMA_URL: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2:3b}
+      DATABASE_URL: sqlite+aiosqlite:////data/github_intelligence.db
+      TRUST_PROXY: "true"   # the web service puts the real client address in X-Forwarded-For
+      # set API_KEY in .env: without it everybody who can reach the API can use it (and your GitHub token)
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      API_KEY: ${API_KEY:-}
+    volumes:
+      - api-data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    depends_on:
+      ollama:
+        condition: service_healthy
+
+  # the React app, served by nginx, which forwards /api to the api service
+  web:
+    build: ./frontend
+    image: github-intelligence-web:latest
+    profiles: ["web"]
+    ports:
+      - "127.0.0.1:8080:8080"
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      api:
+        condition: service_healthy
+
 volumes:
   ollama-models:
+  api-data:

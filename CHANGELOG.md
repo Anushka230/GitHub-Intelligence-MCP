@@ -5,6 +5,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). The project has
 ## [Unreleased]
 
 ### Added
+- Backend hardening: API-key authentication (`API_KEY`, Bearer, constant-time compare, `/auth/status`, failed-attempt lockout), in-memory sliding-window rate limits (general, chat, wrong keys) with `429` and `Retry-After`, `REQUEST_TIMEOUT` (`504 request_timeout`), `PATCH` and `DELETE /api/v1/chat/{id}`, Alembic migrations run at startup (databases made by `create_all` are stamped, a test checks models and migrations for drift). 41 new backend tests.
+- Frontend: API-key login and sign out, rename and delete in the conversation sidebar, `Retry-After` shown for 429. 26 new tests (98 in total).
+- Docker: `api` and `web` services (`docker compose --profile web up -d --build`), `frontend/Dockerfile` (Node build, unprivileged nginx that forwards `/api`), a `/data` volume for the database.
+- `alembic` in `requirements.txt`.
 - `frontend/`: React 18 + TypeScript + Vite app with a chat (conversation list, Markdown answers, tool cards, stop button), a repository browser, an MCP tool runner and a status bar. Typed API client with one error type, request cancellation and timeouts. 72 Vitest tests, a `frontend` job in CI (typecheck, tests, build). Documented in `frontend/README.md` and `docs/architecture/frontend.md`.
 - `backend` package: FastAPI application with versioned endpoints under `/api/v1` for chat (stored conversations), repositories, issues, pull requests, commits, MCP tools and health checks. Layers: routes, Pydantic schemas, services (chat, GitHub, AI, MCP), SQLAlchemy models and repository on SQLite, settings, structured JSON logging with request ids, one error envelope, CORS for the frontend. Documented in `docs/api-documentation/backend-api.md` and `docs/architecture/backend.md`, Swagger UI at `/docs`.
 - `AiEngine.restore_history()` to continue a stored conversation.
@@ -19,6 +23,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). The project has
 - `docs/architecture/overview.md`, `docs/api-documentation/README.md` and this changelog.
 
 ### Changed
+- `DELETE /api/v1/chat/history` is now `422` (it reads "history" as a conversation id) instead of `405`.
+- CORS allows `PATCH`, `DELETE` and the `Authorization` header.
 - `chat.py` is only the command line now, the model code moved to `ai_engine`. `OLLAMA_URL` is the base address (`http://localhost:11434`), the old `.../api/chat` form still works. The model gets temperature 0 by default.
 - A tool timeout goes back to the model as the tool message, so it can explain it, instead of ending the question.
 - `chat.py` uses `McpClient`. A wrong argument or unknown tool from the model goes back to it as the tool message, a lost server or a timeout prints the reason.

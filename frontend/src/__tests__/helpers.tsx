@@ -21,6 +21,7 @@ export interface Call {
   path: string;
   params: URLSearchParams;
   body: any;
+  headers: Headers;
 }
 
 type Handler = (call: Call) => Response | Promise<Response> | undefined | "never";
@@ -35,6 +36,7 @@ export function mockFetch(handler: Handler) {
       path: url.pathname.replace(/^\/api\/v1/, ""),
       params: url.searchParams,
       body: init?.body ? JSON.parse(String(init.body)) : undefined,
+      headers: new Headers(init?.headers),
     };
     calls.push(call);
     if (init?.signal?.aborted) return Promise.reject(new DOMException("Aborted", "AbortError"));
@@ -60,6 +62,7 @@ export const HEALTH_OK: Record<string, unknown> = {
 export function mockBackend(handler: Handler = () => undefined, conversations: unknown[] = []) {
   return mockFetch((call) => {
     if (call.path in HEALTH_OK) return ok(HEALTH_OK[call.path]);
+    if (call.path === "/auth/status") return ok({ auth_required: false, authenticated: true });
     if (call.path === "/chat/history") return ok(conversations, { total: conversations.length });
     return handler(call);
   });

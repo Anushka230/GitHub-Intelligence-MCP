@@ -50,6 +50,16 @@ export interface Message {
   metadata: AnswerMetadata | null;
 }
 
+export interface AuthStatus {
+  auth_required: boolean;
+  authenticated: boolean;
+}
+
+export interface DeleteResult {
+  deleted: boolean;
+  id: string;
+}
+
 export interface ConversationDetail extends ConversationSummary {
   messages: Message[];
 }

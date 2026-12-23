@@ -218,6 +218,17 @@ Swagger UI is at http://localhost:8000/docs. Every response has the same envelop
 
 Reference: [docs/api-documentation/backend-api.md](docs/api-documentation/backend-api.md), architecture and flow diagrams: [docs/architecture/backend.md](docs/architecture/backend.md). There is no login yet, so run it on localhost.
 
+## Frontend
+
+`frontend/` is a React + TypeScript app (Vite) for the backend: a chat with stored conversations and the tools the model used, a repository browser (details, issues, pull requests, commits), a page to run the MCP tools directly, and status lights for the backend, the AI model and the tool server.
+
+```bash
+uvicorn backend.main:app --port 8000       # terminal 1 (Ollama running)
+cd frontend && npm install && npm run dev  # terminal 2, open http://localhost:5173
+```
+
+In development Vite forwards `/api` to the backend. Details, scripts and the production build: [frontend/README.md](frontend/README.md), architecture: [docs/architecture/frontend.md](docs/architecture/frontend.md).
+
 ## What's in the repo
 
 | Path | Purpose |
@@ -229,6 +240,7 @@ Reference: [docs/api-documentation/backend-api.md](docs/api-documentation/backen
 | `mcp_client/` | the reusable MCP client: connection, tool discovery, argument checks, timeouts, typed results and errors |
 | `ai_engine/` | the local AI engine: Ollama connection, tool definitions for the model, the bounded tool loop, typed answers with the executed tools |
 | `backend/` | the FastAPI backend: routes, schemas, services, SQLite storage, settings, error handling |
+| `frontend/` | the React app: chat, repository browser, tool runner, status bar. Tests with Vitest |
 | `chat.py` | command line chat on top of `ai_engine` |
 | `docs/api-documentation/tools.md` | every tool with arguments and result fields, made by `scripts/generate_tool_docs.py` (a test fails if it is out of date) |
 | `scripts/eval_tool_selection.py` | asks the local model 16 questions and counts which tool it picks first (needs Ollama, `--paraphrased` uses other wording) |

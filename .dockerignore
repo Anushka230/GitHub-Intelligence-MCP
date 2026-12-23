@@ -8,4 +8,5 @@
 !models.py
 !tools/
 !mcp_client/
+!ai_engine/
 **/__pycache__

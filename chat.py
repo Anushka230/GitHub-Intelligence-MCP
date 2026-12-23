@@ -1,122 +1,19 @@
+"""Command line chat: a local Ollama model answers questions about GitHub through the MCP tools.
+
+All the logic is in ai_engine (model, tool loop) and mcp_client (server connection), this file only
+reads the questions and prints the answers.
+"""
+
 import asyncio
+import logging
 import os
 import sys
 
-import httpx
+from dotenv import load_dotenv
 
-from mcp_client import (
-    McpClient,
-    McpClientError,
-    McpConnectionError,
-    McpInvalidArgumentsError,
-    McpToolNotFoundError,
-    github_server_config,
-)
-
-# both can be changed with environment variables, Docker Compose sets them to reach the ollama service
-OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434/api/chat")
-MODEL = os.environ.get("OLLAMA_MODEL", "llama3.2:3b")
-MAX_ROUNDS = 5  # stop if the model keeps calling tools forever
-# an empty list comes back as no text at all, and the small model then tends to invent items
-EMPTY_RESULT_TEXT = "No results. The tool worked and the list is empty. Tell the user nothing was found, do not make up items."
-
-SYSTEM_PROMPT = (
-    "You answer questions about GitHub repositories. "
-    "Use the tools to get real data, never guess numbers. "
-    "If a tool returns an error, tell the user what went wrong. "
-    "To list issues, call list_issues, it already shows the newest first. "
-    "For old, stale or long-open issues call get_old_issues. "
-    "For the issues of one person, or issues nobody is assigned to, call get_issues_by_assignee. "
-    "For issues with a label call get_issues_by_label. "
-    "Use search_issues only when the user gives words to search for, "
-    "and then set sort to newest if they want the newest matches."
-)
-
-
-class OllamaError(Exception):
-    pass
-
-
-def to_ollama_tools(mcp_tools):
-    # Ollama wants the same info the MCP server gives us, just wrapped differently
-    return [
-        {
-            "type": "function",
-            "function": {
-                "name": tool.name,
-                "description": tool.description or "",
-                "parameters": tool.input_schema,
-            },
-        }
-        for tool in mcp_tools
-    ]
-
-
-def clean_args(args, schema):
-    # the 3B model likes to add made-up arguments (stars=None etc.),
-    # keep only the ones the tool really has and drop empty values
-    allowed = schema.get("properties", {})
-    return {k: v for k, v in args.items() if k in allowed and v is not None}
-
-
-async def ask_ollama(http, messages, tools):
-    try:
-        response = await http.post(
-            OLLAMA_URL,
-            json={"model": MODEL, "messages": messages, "tools": tools, "stream": False},
-        )
-    except httpx.ConnectError:
-        raise OllamaError("Can't reach Ollama at localhost:11434. Is it running?")
-    except httpx.TimeoutException:
-        raise OllamaError("Ollama took too long to answer. A small CPU-only model can be slow, try again.")
-
-    if response.status_code >= 400:
-        raise OllamaError(error_text(response))
-    return response.json()["message"]
-
-
-def error_text(response):
-    # Ollama sends {"error": "..."} when something is wrong
-    try:
-        detail = response.json()["error"]
-    except (ValueError, KeyError, TypeError):
-        detail = f"HTTP {response.status_code}"
-    text = f"Ollama returned an error: {detail}"
-    if response.status_code == 404:
-        text += f"\nIf the model is not installed, run: ollama pull {MODEL}"
-    return text
-
-
-async def answer(question, http, client, tools, history):
-    schemas = {t["function"]["name"]: t["function"]["parameters"] for t in tools}
-    start = len(history)
-    history.append({"role": "user", "content": question})
-
-    for _ in range(MAX_ROUNDS):
-        try:
-            message = await ask_ollama(http, history, tools)
-        except OllamaError:
-            # forget this question, so the next one starts from a clean history
-            del history[start:]
-            raise
-        history.append(message)
-
-        calls = message.get("tool_calls")
-        if not calls:
-            return message.get("content", "")
-
-        for call in calls:
-            name = call["function"]["name"]
-            args = clean_args(call["function"]["arguments"], schemas.get(name, {}))
-            print(f"  [tool] {name}({args})")
-            try:
-                text = (await client.call_tool(name, args)).text or EMPTY_RESULT_TEXT
-            except (McpInvalidArgumentsError, McpToolNotFoundError) as mistake:
-                # the model made the mistake, so it gets the message and can try again
-                text = str(mistake)
-            history.append({"role": "tool", "tool_name": name, "content": text})
-
-    return "I called too many tools without getting an answer."
+from ai_engine import AiConfig, AiEngine, AiEngineError, AnswerResult, ToolExecution, OllamaService
+from mcp_client import McpClient, McpClientError, McpConnectionError, github_server_config
+from mcp_client.servers import PROJECT_ROOT
 
 
 def use_utf8_output() -> None:
@@ -127,38 +24,71 @@ def use_utf8_output() -> None:
             stream.reconfigure(encoding="utf-8", errors="replace")
 
 
-async def main():
+def show_execution(execution: ToolExecution) -> None:
+    note = "" if execution.status == "ok" else f" -> {execution.status}"
+    print(f"  [tool] {execution.tool}({execution.arguments}){note}", flush=True)
+
+
+def show_summary(result: AnswerResult) -> None:
+    tools = ", ".join(result.tools_used) or "none"
+    print(
+        f"  [done] model={result.model} rounds={result.rounds} tools={tools} "
+        f"time={result.duration_ms / 1000:.1f}s tokens={result.prompt_tokens}+{result.completion_tokens}",
+        flush=True,
+    )
+
+
+def setup_logging() -> None:
+    # AI_LOG_LEVEL=INFO shows every model request and tool call, the default stays quiet
+    level = os.environ.get("AI_LOG_LEVEL", "").upper()
+    if level in ("DEBUG", "INFO", "WARNING"):
+        logging.basicConfig(level=level, format="%(asctime)s %(name)s %(message)s", stream=sys.stderr)
+
+
+async def main() -> int:
     try:
-        async with McpClient(github_server_config()) as client, httpx.AsyncClient(timeout=300) as http:
-            return await chat_loop(client, http)
+        config = AiConfig.from_env()
+    except ValueError as problem:
+        print(problem)
+        return 1
+    try:
+        async with McpClient(github_server_config()) as client, OllamaService(config) as llm:
+            engine = AiEngine(client, llm, config, on_tool_execution=show_execution)
+            return await chat_loop(engine)
     except McpClientError as problem:
         # could not start the server, or lost it: nothing more can be answered
         print(problem)
         return 1
 
 
-async def chat_loop(client, http):
-    tools = to_ollama_tools(await client.list_tools())
-    history = [{"role": "system", "content": SYSTEM_PROMPT}]
-
+async def chat_loop(engine: AiEngine) -> int:
     # python chat.py "question here" -> one answer and exit
     if len(sys.argv) > 1:
         try:
-            print(await answer(" ".join(sys.argv[1:]), http, client, tools, history))
-        except OllamaError as problem:
+            result = await engine.ask(" ".join(sys.argv[1:]))
+        except AiEngineError as problem:
             print(problem)
             return 1
+        print(result.answer)
+        show_summary(result)
         return 0
 
-    print(f"Loaded tools: {', '.join(t['function']['name'] for t in tools)}")
+    try:
+        names = await engine.start()
+    except AiEngineError as problem:
+        print(problem)
+        return 1
+    print(f"Loaded tools: {', '.join(names)}")
     print("Ask about a GitHub repo. Empty line to quit.")
     while True:
         question = input("\nyou> ").strip()
         if not question:
             break
         try:
-            print(await answer(question, http, client, tools, history))
-        except OllamaError as problem:
+            result = await engine.ask(question)
+            print(result.answer)
+            show_summary(result)
+        except AiEngineError as problem:
             print(problem)
         except McpConnectionError as problem:
             print(problem)
@@ -169,5 +99,7 @@ async def chat_loop(client, http):
 
 
 if __name__ == "__main__":
+    load_dotenv(PROJECT_ROOT / ".env")  # the settings of .env.example, real environment variables win
     use_utf8_output()
+    setup_logging()
     sys.exit(asyncio.run(main()))

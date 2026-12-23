@@ -23,10 +23,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-import httpx  # noqa: E402
 from mcp import Client  # noqa: E402
 
-import chat  # noqa: E402
+from ai_engine import SYSTEM_PROMPT, AiConfig, OllamaService, to_ollama_tools  # noqa: E402
 import server  # noqa: E402
 
 # httpx logs every request at INFO level, that drowns the result lines
@@ -183,22 +182,21 @@ CONFIRM_CASES = [
 QUESTION_SETS = {"original": CASES, "paraphrased": PARAPHRASED_CASES, "fresh": FRESH_CASES, "unseen": UNSEEN_CASES, "targeted": TARGETED_CASES, "holdout": HOLDOUT_CASES, "confirm": CONFIRM_CASES}
 
 
-async def first_choice(http, tools, question: str) -> str:
+async def first_choice(llm, tools, question: str) -> str:
     messages = [
-        {"role": "system", "content": chat.SYSTEM_PROMPT},
+        {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": question},
     ]
-    message = await chat.ask_ollama(http, messages, tools)
-    calls = message.get("tool_calls") or []
-    return calls[0]["function"]["name"] if calls else "(no tool call)"
+    message = await llm.chat(messages, tools)
+    return message.tool_calls[0].name if message.tool_calls else "(no tool call)"
 
 
 async def main(runs: int, cases) -> int:
-    async with Client(server.mcp) as client, httpx.AsyncClient(timeout=300) as http:
-        tools = chat.to_ollama_tools((await client.list_tools()).tools)
+    async with Client(server.mcp) as client, OllamaService(AiConfig.from_env()) as llm:
+        tools = to_ollama_tools((await client.list_tools()).tools)
         total_right = 0
         for question, expected in cases:
-            picks = Counter([await first_choice(http, tools, question) for _ in range(runs)])
+            picks = Counter([await first_choice(llm, tools, question) for _ in range(runs)])
             right = picks[expected]
             total_right += right
             others = ", ".join(f"{name} x{n}" for name, n in picks.items() if name != expected)

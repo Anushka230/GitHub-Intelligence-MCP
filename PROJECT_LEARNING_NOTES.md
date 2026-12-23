@@ -937,6 +937,26 @@ Not done: only the stdio transport exists. A second transport and a manager for 
 
 Commands: `asyncio.create_task`, `anyio.fail_after`, `asyncio.wait`, `pytest --collect-only`
 
+## Session 49: Phase 6, the local AI engine
+
+What I did:
+- `ai_engine/` package: `AiConfig` (environment variables), `OllamaService` (retries, `/api/show` capability check, strict reply parsing), `AiEngine` (the tool loop), typed `AnswerResult` and `ToolExecution`, one error class per model failure. `chat.py` is only the command line now.
+- Checked first that `llama3.2:3b` lists the `tools` capability (`/api/tags`), and the engine checks it again before the first question.
+- Limits: 5 model requests and 10 tool calls per question, an identical call is not run twice, after the tool budget the model gets no tools and has to answer. Write-verb tools are never offered (all current tools are GET only anyway).
+- Tests: `test_ai_engine.py` (fake Ollama and fake MCP client), `test_ai_engine_e2e.py` (real server in-process, fake GitHub and fake Ollama), `test_chat.py` rewritten for the command line. 1825 tests pass.
+- Live run with the real model and GitHub: "Show me the 3 oldest open issues of modelcontextprotocol/python-sdk" chose `get_old_issues`, the answer listed the real issues #156, #226, #420 with their ages. 214 s on this CPU, most of it loading the model.
+
+Decisions:
+- A tool timeout goes back to the model as the tool message, a lost connection aborts the question.
+- Model timeouts are not retried (a CPU model that timed out once will time out again), connection errors and HTTP 5xx are.
+- Temperature 0 so the answer follows the tool data.
+
+Learned:
+- Tests that fake GitHub replace `httpx.AsyncClient` on the shared `httpx` module, so a fake Ollama client made afterwards got patched too. Keep a reference to the real class from import time.
+- A fake MCP client is enough to test the engine, the real server is only needed for the end-to-end tests.
+
+Not done: Docker `ollama` and `chat` services were not run for real, the tool-selection evals were not repeated with temperature 0, there is still only one MCP server and the stdio transport.
+
 ## Next
 
-Phase 5 is done. Open ideas: try the `ollama` and `chat` Docker services for real (needs disk space for the Ollama image), a manager for several MCP servers and a second transport when something needs them, the two weak model questions (who changed X recently, show the newest issues), then the next phase of the brief (the FastAPI backend will use `mcp_client`).
+Phase 6 is done. Open ideas: run the tool selection sets again with temperature 0, a streaming answer, try the `ollama` and `chat` Docker services for real (needs disk space for the Ollama image), a manager for several MCP servers and a second transport when something needs them, the two weak model questions (who changed X recently, show the newest issues), then the next phase of the brief (the FastAPI backend will use `mcp_client`).
